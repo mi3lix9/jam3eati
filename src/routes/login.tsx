@@ -24,15 +24,14 @@ import { authClient } from "@/lib/auth-client"
 import { normalizeSaudiPhone } from "@/server/domain"
 
 /**
- * Members sign in with the phone they registered with, stored normalized
- * (05XXXXXXXX), so "+966 55…" or Arabic digits must match too. Anything that
- * isn't a Saudi mobile is a plain username, like the manager's.
+ * Every account, the manager's included, is a phone number stored as
+ * 05XXXXXXXX, so "+966 55…" or Arabic digits must match too.
  */
 function toUsername(input: string): string {
   try {
     return normalizeSaudiPhone(input)
   } catch {
-    return input.trim().toLowerCase()
+    return input.trim()
   }
 }
 
@@ -104,9 +103,7 @@ function LoginPage() {
                   id="username"
                   name="username"
                   autoComplete="username"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
+                  inputMode="tel"
                   dir="ltr"
                   placeholder="05XXXXXXXX"
                   className="h-12 rounded-xl px-3.5 rtl:text-end"

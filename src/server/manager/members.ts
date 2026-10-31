@@ -6,6 +6,7 @@ import { z } from "zod"
 import { db } from "@/db"
 import { user } from "@/db/schema"
 import { auth } from "@/lib/auth"
+import { normalizeSaudiPhone } from "@/server/domain"
 import { requireUser } from "@/server/guard"
 import { memberEmail } from "@/server/identity"
 
@@ -36,19 +37,6 @@ function generatePassword(): string {
   ).join("")
 }
 
-/**
- * Phone/username as typed → login username: Arabic-Indic digits become ASCII,
- * separators (spaces, dashes, parentheses, "+") are dropped, letters lowercased.
- */
-function normalizeUsername(input: string): string {
-  return input
-    .trim()
-    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/[\s\-()+]/g, "")
-    .toLowerCase()
-}
-
 export const listPeople = createServerFn({ method: "GET" }).handler(
   async (): Promise<Person[]> => {
     await requireUser({ role: "admin" })
@@ -73,9 +61,13 @@ export const createMember = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }): Promise<IssuedCredentials> => {
     await requireUser({ role: "admin" })
-    const username = normalizeUsername(data.phone)
-    if (!/^[a-z0-9_.]{3,32}$/.test(username))
+    // Same 05XXXXXXXX form as registration, so the login page finds it.
+    let username: string
+    try {
+      username = normalizeSaudiPhone(data.phone)
+    } catch {
       throw new Error("invalid_username")
+    }
     const existing = await db.query.user.findFirst({
       where: eq(user.username, username),
     })
@@ -88,10 +80,10 @@ export const createMember = createServerFn({ method: "POST" })
         password,
         name: data.name,
         role: "user",
-        data: { username, displayUsername: data.phone },
+        data: { username, displayUsername: username },
       },
     })
-    return { name: data.name, username, phone: data.phone, password }
+    return { name: data.name, username, phone: username, password }
   })
 
 export const resetMemberPassword = createServerFn({ method: "POST" })
