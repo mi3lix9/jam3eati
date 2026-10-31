@@ -8,59 +8,372 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
-import { Route as rootRouteImport } from "./routes/__root"
-import { Route as IndexRouteImport } from "./routes/index"
+import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as ManagerRouteRouteImport } from './routes/manager/route'
+import { Route as MeRouteRouteImport } from './routes/me/route'
+import { Route as JInviteCodeRouteImport } from './routes/j/$inviteCode'
+import { Route as ManagerIndexRouteImport } from './routes/manager/index'
+import { Route as ManagerMembersRouteImport } from './routes/manager/members'
+import { Route as ManagerPaymentsRouteImport } from './routes/manager/payments'
+import { Route as MeIndexRouteImport } from './routes/me/index'
+import { Route as MeAccountRouteImport } from './routes/me/account'
+import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
+import { Route as ApiFilesSplatRouteImport } from './routes/api/files/$'
+import { Route as ManagerCirclesCircleIdRouteImport } from './routes/manager/circles/$circleId'
+import { Route as ManagerCirclesNewRouteImport } from './routes/manager/circles/new'
+import { Route as MeCirclesMembershipIdRouteImport } from './routes/me/circles/$membershipId'
 
 const IndexRoute = IndexRouteImport.update({
-  id: "/",
-  path: "/",
+  id: '/',
+  path: '/',
   getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ManagerRouteRoute = ManagerRouteRouteImport.update({
+  id: '/manager',
+  path: '/manager',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MeRouteRoute = MeRouteRouteImport.update({
+  id: '/me',
+  path: '/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JInviteCodeRoute = JInviteCodeRouteImport.update({
+  id: '/j/$inviteCode',
+  path: '/j/$inviteCode',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ManagerIndexRoute = ManagerIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ManagerRouteRoute,
+} as any)
+const ManagerMembersRoute = ManagerMembersRouteImport.update({
+  id: '/members',
+  path: '/members',
+  getParentRoute: () => ManagerRouteRoute,
+} as any)
+const ManagerPaymentsRoute = ManagerPaymentsRouteImport.update({
+  id: '/payments',
+  path: '/payments',
+  getParentRoute: () => ManagerRouteRoute,
+} as any)
+const MeIndexRoute = MeIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => MeRouteRoute,
+} as any)
+const MeAccountRoute = MeAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => MeRouteRoute,
+} as any)
+const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
+  id: '/api/auth/$',
+  path: '/api/auth/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFilesSplatRoute = ApiFilesSplatRouteImport.update({
+  id: '/api/files/$',
+  path: '/api/files/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ManagerCirclesCircleIdRoute = ManagerCirclesCircleIdRouteImport.update({
+  id: '/circles/$circleId',
+  path: '/circles/$circleId',
+  getParentRoute: () => ManagerRouteRoute,
+} as any)
+const ManagerCirclesNewRoute = ManagerCirclesNewRouteImport.update({
+  id: '/circles/new',
+  path: '/circles/new',
+  getParentRoute: () => ManagerRouteRoute,
+} as any)
+const MeCirclesMembershipIdRoute = MeCirclesMembershipIdRouteImport.update({
+  id: '/circles/$membershipId',
+  path: '/circles/$membershipId',
+  getParentRoute: () => MeRouteRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
-  "/": typeof IndexRoute
+  '/': typeof IndexRoute
+  '/manager': typeof ManagerRouteRouteWithChildren
+  '/me': typeof MeRouteRouteWithChildren
+  '/login': typeof LoginRoute
+  '/j/$inviteCode': typeof JInviteCodeRoute
+  '/manager/members': typeof ManagerMembersRoute
+  '/manager/payments': typeof ManagerPaymentsRoute
+  '/me/account': typeof MeAccountRoute
+  '/manager/': typeof ManagerIndexRoute
+  '/me/': typeof MeIndexRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/files/$': typeof ApiFilesSplatRoute
+  '/manager/circles/$circleId': typeof ManagerCirclesCircleIdRoute
+  '/manager/circles/new': typeof ManagerCirclesNewRoute
+  '/me/circles/$membershipId': typeof MeCirclesMembershipIdRoute
 }
 export interface FileRoutesByTo {
-  "/": typeof IndexRoute
+  '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/j/$inviteCode': typeof JInviteCodeRoute
+  '/manager/members': typeof ManagerMembersRoute
+  '/manager/payments': typeof ManagerPaymentsRoute
+  '/me/account': typeof MeAccountRoute
+  '/manager': typeof ManagerIndexRoute
+  '/me': typeof MeIndexRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/files/$': typeof ApiFilesSplatRoute
+  '/manager/circles/$circleId': typeof ManagerCirclesCircleIdRoute
+  '/manager/circles/new': typeof ManagerCirclesNewRoute
+  '/me/circles/$membershipId': typeof MeCirclesMembershipIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  "/": typeof IndexRoute
+  '/': typeof IndexRoute
+  '/manager': typeof ManagerRouteRouteWithChildren
+  '/me': typeof MeRouteRouteWithChildren
+  '/login': typeof LoginRoute
+  '/j/$inviteCode': typeof JInviteCodeRoute
+  '/manager/members': typeof ManagerMembersRoute
+  '/manager/payments': typeof ManagerPaymentsRoute
+  '/me/account': typeof MeAccountRoute
+  '/manager/': typeof ManagerIndexRoute
+  '/me/': typeof MeIndexRoute
+  '/api/auth/$': typeof ApiAuthSplatRoute
+  '/api/files/$': typeof ApiFilesSplatRoute
+  '/manager/circles/$circleId': typeof ManagerCirclesCircleIdRoute
+  '/manager/circles/new': typeof ManagerCirclesNewRoute
+  '/me/circles/$membershipId': typeof MeCirclesMembershipIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: "/"
+  fullPaths:
+    | '/'
+    | '/manager'
+    | '/me'
+    | '/login'
+    | '/j/$inviteCode'
+    | '/manager/members'
+    | '/manager/payments'
+    | '/me/account'
+    | '/manager/'
+    | '/me/'
+    | '/api/auth/$'
+    | '/api/files/$'
+    | '/manager/circles/$circleId'
+    | '/manager/circles/new'
+    | '/me/circles/$membershipId'
   fileRoutesByTo: FileRoutesByTo
-  to: "/"
-  id: "__root__" | "/"
+  to:
+    | '/'
+    | '/login'
+    | '/j/$inviteCode'
+    | '/manager/members'
+    | '/manager/payments'
+    | '/me/account'
+    | '/manager'
+    | '/me'
+    | '/api/auth/$'
+    | '/api/files/$'
+    | '/manager/circles/$circleId'
+    | '/manager/circles/new'
+    | '/me/circles/$membershipId'
+  id:
+    | '__root__'
+    | '/'
+    | '/manager'
+    | '/me'
+    | '/login'
+    | '/j/$inviteCode'
+    | '/manager/members'
+    | '/manager/payments'
+    | '/me/account'
+    | '/manager/'
+    | '/me/'
+    | '/api/auth/$'
+    | '/api/files/$'
+    | '/manager/circles/$circleId'
+    | '/manager/circles/new'
+    | '/me/circles/$membershipId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ManagerRouteRoute: typeof ManagerRouteRouteWithChildren
+  MeRouteRoute: typeof MeRouteRouteWithChildren
+  LoginRoute: typeof LoginRoute
+  JInviteCodeRoute: typeof JInviteCodeRoute
+  ApiAuthSplatRoute: typeof ApiAuthSplatRoute
+  ApiFilesSplatRoute: typeof ApiFilesSplatRoute
 }
 
-declare module "@tanstack/react-router" {
+declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    "/": {
-      id: "/"
-      path: "/"
-      fullPath: "/"
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/manager': {
+      id: '/manager'
+      path: '/manager'
+      fullPath: '/manager'
+      preLoaderRoute: typeof ManagerRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/me': {
+      id: '/me'
+      path: '/me'
+      fullPath: '/me'
+      preLoaderRoute: typeof MeRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/j/$inviteCode': {
+      id: '/j/$inviteCode'
+      path: '/j/$inviteCode'
+      fullPath: '/j/$inviteCode'
+      preLoaderRoute: typeof JInviteCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/manager/': {
+      id: '/manager/'
+      path: '/'
+      fullPath: '/manager/'
+      preLoaderRoute: typeof ManagerIndexRouteImport
+      parentRoute: typeof ManagerRouteRoute
+    }
+    '/manager/members': {
+      id: '/manager/members'
+      path: '/members'
+      fullPath: '/manager/members'
+      preLoaderRoute: typeof ManagerMembersRouteImport
+      parentRoute: typeof ManagerRouteRoute
+    }
+    '/manager/payments': {
+      id: '/manager/payments'
+      path: '/payments'
+      fullPath: '/manager/payments'
+      preLoaderRoute: typeof ManagerPaymentsRouteImport
+      parentRoute: typeof ManagerRouteRoute
+    }
+    '/me/': {
+      id: '/me/'
+      path: '/'
+      fullPath: '/me/'
+      preLoaderRoute: typeof MeIndexRouteImport
+      parentRoute: typeof MeRouteRoute
+    }
+    '/me/account': {
+      id: '/me/account'
+      path: '/account'
+      fullPath: '/me/account'
+      preLoaderRoute: typeof MeAccountRouteImport
+      parentRoute: typeof MeRouteRoute
+    }
+    '/api/auth/$': {
+      id: '/api/auth/$'
+      path: '/api/auth/$'
+      fullPath: '/api/auth/$'
+      preLoaderRoute: typeof ApiAuthSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/files/$': {
+      id: '/api/files/$'
+      path: '/api/files/$'
+      fullPath: '/api/files/$'
+      preLoaderRoute: typeof ApiFilesSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/manager/circles/$circleId': {
+      id: '/manager/circles/$circleId'
+      path: '/circles/$circleId'
+      fullPath: '/manager/circles/$circleId'
+      preLoaderRoute: typeof ManagerCirclesCircleIdRouteImport
+      parentRoute: typeof ManagerRouteRoute
+    }
+    '/manager/circles/new': {
+      id: '/manager/circles/new'
+      path: '/circles/new'
+      fullPath: '/manager/circles/new'
+      preLoaderRoute: typeof ManagerCirclesNewRouteImport
+      parentRoute: typeof ManagerRouteRoute
+    }
+    '/me/circles/$membershipId': {
+      id: '/me/circles/$membershipId'
+      path: '/circles/$membershipId'
+      fullPath: '/me/circles/$membershipId'
+      preLoaderRoute: typeof MeCirclesMembershipIdRouteImport
+      parentRoute: typeof MeRouteRoute
     }
   }
 }
 
+interface ManagerRouteRouteChildren {
+  ManagerMembersRoute: typeof ManagerMembersRoute
+  ManagerPaymentsRoute: typeof ManagerPaymentsRoute
+  ManagerIndexRoute: typeof ManagerIndexRoute
+  ManagerCirclesCircleIdRoute: typeof ManagerCirclesCircleIdRoute
+  ManagerCirclesNewRoute: typeof ManagerCirclesNewRoute
+}
+
+const ManagerRouteRouteChildren: ManagerRouteRouteChildren = {
+  ManagerMembersRoute: ManagerMembersRoute,
+  ManagerPaymentsRoute: ManagerPaymentsRoute,
+  ManagerIndexRoute: ManagerIndexRoute,
+  ManagerCirclesCircleIdRoute: ManagerCirclesCircleIdRoute,
+  ManagerCirclesNewRoute: ManagerCirclesNewRoute,
+}
+
+const ManagerRouteRouteWithChildren = ManagerRouteRoute._addFileChildren(
+  ManagerRouteRouteChildren,
+)
+
+interface MeRouteRouteChildren {
+  MeAccountRoute: typeof MeAccountRoute
+  MeIndexRoute: typeof MeIndexRoute
+  MeCirclesMembershipIdRoute: typeof MeCirclesMembershipIdRoute
+}
+
+const MeRouteRouteChildren: MeRouteRouteChildren = {
+  MeAccountRoute: MeAccountRoute,
+  MeIndexRoute: MeIndexRoute,
+  MeCirclesMembershipIdRoute: MeCirclesMembershipIdRoute,
+}
+
+const MeRouteRouteWithChildren =
+  MeRouteRoute._addFileChildren(MeRouteRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ManagerRouteRoute: ManagerRouteRouteWithChildren,
+  MeRouteRoute: MeRouteRouteWithChildren,
+  LoginRoute: LoginRoute,
+  JInviteCodeRoute: JInviteCodeRoute,
+  ApiAuthSplatRoute: ApiAuthSplatRoute,
+  ApiFilesSplatRoute: ApiFilesSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
 
-import type { getRouter } from "./router.tsx"
-import type { createStart } from "@tanstack/react-start"
-declare module "@tanstack/react-start" {
+import type { getRouter } from './router.tsx'
+import type { createStart } from '@tanstack/react-start'
+declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>

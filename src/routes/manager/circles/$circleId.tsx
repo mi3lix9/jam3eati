@@ -1,0 +1,217 @@
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
+import { ArrowLeftIcon, ArrowRightIcon, ReceiptIcon } from "lucide-react"
+import { z } from "zod"
+
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  useCount,
+  useFormatMoney,
+  useFormatMonth,
+  useLocale,
+  useT,
+} from "@/i18n"
+import { getAppOrigin } from "@/lib/origin"
+import { calendarMonth } from "@/server/domain"
+import { getCircle, listRegistrations } from "@/server/manager/circles"
+
+import { BoardTab } from "../-components/board-tab"
+import { PayoutsTab } from "../-components/payouts-tab"
+import { RegistrationsTab } from "../-components/registrations-tab"
+import { ShareLinkCard } from "../-components/share-link"
+import { CircleStatusBadge } from "../-components/shared"
+import { SlotsTab } from "../-components/slots-tab"
+
+const TABS = ["registrations", "slots", "board", "payouts"] as const
+type Tab = (typeof TABS)[number]
+
+export const Route = createFileRoute("/manager/circles/$circleId")({
+  validateSearch: z.object({ tab: z.enum(TABS).optional() }),
+  loader: async ({ params }) => {
+    const [detail, registrations, origin] = await Promise.all([
+      getCircle({ data: { circleId: params.circleId } }),
+      listRegistrations({ data: { circleId: params.circleId } }),
+      getAppOrigin(),
+    ])
+    return { detail, registrations, origin }
+  },
+  head: ({ loaderData }) => ({
+    meta: [
+      {
+        title: loaderData
+          ? `${loaderData.detail.circle.name} · جمعيتي`
+          : "جمعيتي",
+      },
+    ],
+  }),
+  component: CirclePage,
+  pendingComponent: CircleSkeleton,
+})
+
+function CircleSkeleton() {
+  return (
+    <div className="flex flex-col gap-4">
+      <Skeleton className="h-8 w-32" />
+      <Skeleton className="h-10 w-2/3" />
+      <Skeleton className="h-24 rounded-2xl" />
+      <Skeleton className="h-11 rounded-xl" />
+      <Skeleton className="h-64 rounded-2xl" />
+    </div>
+  )
+}
+
+function CirclePage() {
+  const t = useT()
+  const locale = useLocale()
+  const count = useCount()
+  const formatMoney = useFormatMoney()
+  const formatMonth = useFormatMonth()
+  const navigate = useNavigate({ from: Route.fullPath })
+  const { detail, registrations, origin } = Route.useLoaderData()
+  const search = Route.useSearch()
+  const { circle, currentMonth, calculator } = detail
+  const BackIcon = locale === "ar" ? ArrowRightIcon : ArrowLeftIcon
+  const draft = circle.status === "draft"
+  const tab: Tab = search.tab ?? (draft ? "registrations" : "board")
+  const pendingRegistrations = registrations.filter(
+    (r) => r.status === "pending"
+  ).length
+  const inRange = currentMonth >= 1 && currentMonth <= circle.durationMonths
+  // Payment tracking is about members who are in; rejected ones only clutter it.
+  const activeDetail = {
+    ...detail,
+    members: detail.members.filter((m) => m.status === "approved"),
+  }
+
+  const stats = [
+    {
+      label: t("manager.detail.filled"),
+      value: `${detail.totalShares} / ${circle.capacity}`,
+    },
+    {
+      label: t("manager.calc.payoutPerSlot"),
+      value: formatMoney(calculator.payoutPerSlot),
+    },
+    {
+      label: t("manager.calc.monthlyCollection"),
+      value: formatMoney(calculator.monthlyCollection),
+    },
+    {
+      label: t("manager.detail.period"),
+      value: `${formatMonth(circle.startMonth)} ${locale === "ar" ? "←" : "→"} ${formatMonth(calculator.endMonth)}`,
+    },
+  ]
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Button variant="ghost" className="-ms-2 h-10 self-start" asChild>
+        <Link to="/manager">
+          <BackIcon />
+          {t("manager.circles.title")}
+        </Link>
+      </Button>
+
+      <div className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-bold">{circle.name}</h1>
+          <CircleStatusBadge status={circle.status} />
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {t("manager.circles.summary", {
+            amount: formatMoney(circle.baseAmount),
+            months: count("month", circle.durationMonths),
+          })}
+          {circle.slotsPerMonth > 1 &&
+            ` · ${t("manager.detail.perMonth", { slots: count("slot", circle.slotsPerMonth) })}`}
+          {circle.maxSlotsPerPerson !== null &&
+            ` · ${t("manager.detail.maxPerPerson", { max: circle.maxSlotsPerPerson })}`}
+          {!draft &&
+            inRange &&
+            ` · ${t("manager.circle.currentMonth", {
+              month: formatMonth(
+                calendarMonth(circle.startMonth, currentMonth)
+              ),
+            })}`}
+        </p>
+      </div>
+
+      <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        {stats.map((s) => (
+          <div
+            key={s.label}
+            className="flex flex-col gap-0.5 rounded-xl border bg-card p-3"
+          >
+            <dt className="text-xs text-muted-foreground">{s.label}</dt>
+            <dd className="leading-snug font-bold tabular-nums">
+              <bdi>{s.value}</bdi>
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      {draft ? (
+        <ShareLinkCard circle={circle} origin={origin} />
+      ) : (
+        <Button
+          variant="outline"
+          className="h-11 self-start rounded-xl"
+          asChild
+        >
+          <Link to="/manager/payments" search={{ circleId: circle.id }}>
+            <ReceiptIcon />
+            {t("manager.circle.reviewPayments")}
+            {detail.pendingPayments > 0 && (
+              <Badge>{detail.pendingPayments}</Badge>
+            )}
+          </Link>
+        </Button>
+      )}
+
+      <Tabs
+        value={tab}
+        onValueChange={(value) =>
+          navigate({
+            search: { tab: value as Tab },
+            replace: true,
+            resetScroll: false,
+          })
+        }
+        className="gap-4"
+      >
+        <TabsList className="h-12! w-full justify-start overflow-x-auto rounded-xl bg-muted p-1 md:w-fit">
+          <TabsTrigger value="registrations" className="h-10 rounded-lg px-2.5">
+            {t("manager.tabs.registrations")}
+            {pendingRegistrations > 0 && (
+              <span className="min-w-5 rounded-full bg-warning px-1.5 text-xs leading-5 text-amber-950 tabular-nums">
+                {pendingRegistrations}
+              </span>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="slots" className="h-10 rounded-lg px-2.5">
+            {t("manager.tabs.slots")}
+          </TabsTrigger>
+          <TabsTrigger value="board" className="h-10 rounded-lg px-2.5">
+            {t("manager.tabs.board")}
+          </TabsTrigger>
+          <TabsTrigger value="payouts" className="h-10 rounded-lg px-2.5">
+            {t("manager.tabs.payouts")}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="registrations">
+          <RegistrationsTab detail={detail} registrations={registrations} />
+        </TabsContent>
+        <TabsContent value="slots">
+          <SlotsTab detail={detail} />
+        </TabsContent>
+        <TabsContent value="board">
+          <BoardTab detail={activeDetail} />
+        </TabsContent>
+        <TabsContent value="payouts">
+          <PayoutsTab detail={detail} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}

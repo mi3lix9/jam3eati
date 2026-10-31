@@ -1,0 +1,367 @@
+/**
+ * Pure circle rules. No DB access; server functions load rows and call these.
+ *
+ * Rules (agreed with the manager):
+ * - One share ("slot") pays `baseAmount` every month and receives
+ *   `baseAmount * durationMonths` once, in its payout month.
+ * - Every month pays out exactly `slotsPerMonth` shares, so the pot never goes
+ *   negative. Capacity = slotsPerMonth * durationMonths shares.
+ * - A slot is held by a share of a pending OR approved membership (first come,
+ *   first served). Rejecting a membership deletes its shares and frees them.
+ * - A circle can only be activated when every slot is held by an approved
+ *   membership (see assertScheduleComplete).
+ * - The receiver still pays their own contribution in their payout month;
+ *   nothing is deducted from a payout.
+ * - A payment covers whole months. It fills the earliest unpaid month first
+ *   (overdue months included), then future months. No penalties.
+ */
+
+export type MonthState = "paid" | "due" | "overdue" | "upcoming"
+
+/**
+ * `message` is the machine code so it survives server-function serialization;
+ * the client renders it with t(`error.${message}`). `detail` is for logs.
+ */
+export class DomainError extends Error {
+  constructor(
+    public readonly code:
+      | "invalid_input"
+      | "invalid_amount"
+      | "exceeds_remaining"
+      | "unassigned_shares"
+      | "slots_unfilled"
+      | "month_full"
+      | "slot_full"
+      | "month_out_of_range"
+      | "no_shares"
+      | "too_many_slots"
+      | "invalid_phone"
+      | "change_conflicts_shares",
+    public readonly detail: string
+  ) {
+    super(code)
+    this.name = "DomainError"
+  }
+}
+
+const START_MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+
+/** 1-based month of the circle containing `date`; may be <1 or >duration. */
+export function circleMonthAt(startMonth: string, date: Date): number {
+  const [year, month] = startMonth.split("-").map(Number)
+  return (date.getFullYear() - year) * 12 + (date.getMonth() + 1 - month) + 1
+}
+
+/** "YYYY-MM" for circle month `index` (1-based). */
+export function calendarMonth(startMonth: string, index: number): string {
+  const [year, month] = startMonth.split("-").map(Number)
+  const d = new Date(year, month - 1 + index - 1, 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+}
+
+export interface CircleCalculation {
+  /** What one slot receives once: baseAmount * durationMonths. */
+  payoutPerSlot: number
+  /** slotsPerMonth * durationMonths */
+  totalSlots: number
+  /** Collected every month when full: baseAmount * totalSlots. */
+  monthlyCollection: number
+  /** Paid out every month: slotsPerMonth * payoutPerSlot (= monthlyCollection). */
+  monthlyPayoutPot: number
+  /** "YYYY-MM" of the last month. */
+  endMonth: string
+}
+
+/** Live numbers for a circle's parameters. Throws DomainError("invalid_input"). */
+export function circleCalculator(input: {
+  baseAmount: number
+  durationMonths: number
+  slotsPerMonth: number
+  startMonth: string
+}): CircleCalculation {
+  const { baseAmount, durationMonths, slotsPerMonth, startMonth } = input
+  for (const [name, n] of [
+    ["baseAmount", baseAmount],
+    ["durationMonths", durationMonths],
+    ["slotsPerMonth", slotsPerMonth],
+  ] as const) {
+    if (!Number.isSafeInteger(n) || n <= 0) {
+      throw new DomainError(
+        "invalid_input",
+        `${name} must be a positive integer`
+      )
+    }
+  }
+  if (!START_MONTH_RE.test(startMonth)) {
+    throw new DomainError("invalid_input", "startMonth must be YYYY-MM")
+  }
+  const payoutPerSlot = baseAmount * durationMonths
+  const totalSlots = slotsPerMonth * durationMonths
+  return {
+    payoutPerSlot,
+    totalSlots,
+    monthlyCollection: baseAmount * totalSlots,
+    monthlyPayoutPot: slotsPerMonth * payoutPerSlot,
+    endMonth: calendarMonth(startMonth, durationMonths),
+  }
+}
+
+export interface MonthAvailability {
+  month: number
+  /** "YYYY-MM" */
+  calendarMonth: string
+  taken: number
+  free: number
+}
+
+/**
+ * Per-month slot usage. `heldMonths` = payout month of every share of a
+ * pending or approved membership (null = unassigned, holds nothing).
+ */
+export function slotAvailability(input: {
+  startMonth: string
+  durationMonths: number
+  slotsPerMonth: number
+  heldMonths: Array<number | null>
+}): MonthAvailability[] {
+  const counts = countByMonth(input.heldMonths, input.durationMonths)
+  return counts.map((taken, i) => ({
+    month: i + 1,
+    calendarMonth: calendarMonth(input.startMonth, i + 1),
+    taken,
+    free: Math.max(0, input.slotsPerMonth - taken),
+  }))
+}
+
+/**
+ * Throws unless every requested month (repeats allowed = several slots in one
+ * month) fits in the free slots. `heldMonths` as in slotAvailability.
+ */
+export function assertCanReserve(
+  months: number[],
+  heldMonths: Array<number | null>,
+  durationMonths: number,
+  slotsPerMonth: number
+): void {
+  if (months.length === 0)
+    throw new DomainError("no_shares", "No slots requested")
+  const counts = countByMonth(heldMonths, durationMonths)
+  for (const month of months) {
+    if (!Number.isInteger(month) || month < 1 || month > durationMonths) {
+      throw new DomainError(
+        "month_out_of_range",
+        `Month ${month} is out of range`
+      )
+    }
+    if (counts[month - 1] >= slotsPerMonth) {
+      throw new DomainError("slot_full", `Month ${month} has no free slot`)
+    }
+    counts[month - 1]++
+  }
+}
+
+/** Throws too_many_slots if `held + requested` exceeds a non-null `max`. */
+export function assertWithinSlotLimit(
+  requested: number,
+  held: number,
+  max: number | null
+): void {
+  if (max !== null && held + requested > max) {
+    throw new DomainError(
+      "too_many_slots",
+      `${held} held + ${requested} requested exceeds ${max}`
+    )
+  }
+}
+
+/**
+ * Throws if new circle parameters cannot hold the existing shares: an assigned
+ * month beyond the new duration, or a month with more shares than the new
+ * slotsPerMonth.
+ */
+export function assertCircleChangeFits(
+  heldMonths: Array<number | null>,
+  durationMonths: number,
+  slotsPerMonth: number
+): void {
+  for (const m of heldMonths) {
+    if (m !== null && m > durationMonths) {
+      throw new DomainError(
+        "change_conflicts_shares",
+        `Month ${m} would no longer exist`
+      )
+    }
+  }
+  const counts = countByMonth(heldMonths, durationMonths)
+  const over = counts.findIndex((c) => c > slotsPerMonth)
+  if (over !== -1) {
+    throw new DomainError(
+      "change_conflicts_shares",
+      `Month ${over + 1} holds ${counts[over]} shares, more than ${slotsPerMonth}`
+    )
+  }
+}
+
+/**
+ * Throws unless the schedule is complete: every share assigned and every month
+ * holding exactly slotsPerMonth shares. Required before activating a circle.
+ * Pass the payout months of APPROVED memberships' shares only, so a pending
+ * registration blocks activation until it is approved or rejected.
+ */
+export function assertScheduleComplete(
+  payoutMonths: Array<number | null>,
+  durationMonths: number,
+  slotsPerMonth: number
+): void {
+  if (payoutMonths.length === 0) {
+    throw new DomainError("no_shares", "Circle has no shares")
+  }
+  if (payoutMonths.some((m) => m === null)) {
+    throw new DomainError(
+      "unassigned_shares",
+      "Some shares have no payout month"
+    )
+  }
+  const counts = countByMonth(payoutMonths, durationMonths)
+  const wrong = counts.findIndex((c) => c !== slotsPerMonth)
+  if (wrong !== -1) {
+    throw new DomainError(
+      counts[wrong] > slotsPerMonth ? "month_full" : "slots_unfilled",
+      `Month ${wrong + 1} has ${counts[wrong]} shares, expected ${slotsPerMonth}`
+    )
+  }
+  if (payoutMonths.length !== slotsPerMonth * durationMonths) {
+    throw new DomainError(
+      "month_out_of_range",
+      "Shares assigned outside the circle"
+    )
+  }
+}
+
+/**
+ * Throws if assigning one more share to `month` would exceed slotsPerMonth.
+ * `otherPayoutMonths` are the payout months of every other held share.
+ */
+export function assertCanAssign(
+  month: number,
+  otherPayoutMonths: Array<number | null>,
+  durationMonths: number,
+  slotsPerMonth: number
+): void {
+  if (!Number.isInteger(month) || month < 1 || month > durationMonths) {
+    throw new DomainError(
+      "month_out_of_range",
+      `Month ${month} is out of range`
+    )
+  }
+  const taken = otherPayoutMonths.filter((m) => m === month).length
+  if (taken >= slotsPerMonth) {
+    throw new DomainError(
+      "month_full",
+      `Month ${month} already has ${slotsPerMonth} shares`
+    )
+  }
+}
+
+/**
+ * Saudi mobile number as typed -> canonical "05XXXXXXXX". Accepts 05XXXXXXXX,
+ * 5XXXXXXXX, +9665XXXXXXXX, 009665XXXXXXXX, 9665XXXXXXXX, with spaces/dashes
+ * and Arabic-Indic or Persian digits. Throws DomainError("invalid_phone").
+ */
+export function normalizeSaudiPhone(input: string): string {
+  let digits = input
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\s\-().]/g, "")
+  if (digits.startsWith("+")) digits = digits.slice(1)
+  if (!/^\d+$/.test(digits)) {
+    throw new DomainError("invalid_phone", "Phone has non-digit characters")
+  }
+  if (digits.startsWith("00966")) digits = digits.slice(5)
+  else if (digits.startsWith("966")) digits = digits.slice(3)
+  else if (digits.startsWith("0")) digits = digits.slice(1)
+  if (!/^5\d{8}$/.test(digits)) {
+    throw new DomainError("invalid_phone", "Not a Saudi mobile number")
+  }
+  return `0${digits}`
+}
+
+/** counts[i] = shares paying out in month i+1. */
+export function countByMonth(
+  payoutMonths: Array<number | null>,
+  durationMonths: number
+): number[] {
+  const counts = Array.from({ length: durationMonths }, () => 0)
+  for (const m of payoutMonths) {
+    if (m !== null && m >= 1 && m <= durationMonths) counts[m - 1]++
+  }
+  return counts
+}
+
+/** Amounts already allocated per month (index 0 = month 1). */
+export function paidByMonth(
+  allocations: Array<{ month: number; amount: number }>,
+  durationMonths: number
+): number[] {
+  const paid = Array.from({ length: durationMonths }, () => 0)
+  for (const a of allocations) {
+    if (a.month >= 1 && a.month <= durationMonths) paid[a.month - 1] += a.amount
+  }
+  return paid
+}
+
+/**
+ * Splits an approved payment into whole-month allocations, earliest unpaid
+ * month first. `monthlyDue` = shareCount * baseAmount.
+ */
+export function allocatePayment(input: {
+  amount: number
+  monthlyDue: number
+  durationMonths: number
+  existing: Array<{ month: number; amount: number }>
+}): Array<{ month: number; amount: number }> {
+  const { amount, monthlyDue, durationMonths, existing } = input
+  if (monthlyDue <= 0) {
+    throw new DomainError("no_shares", "Member has no shares in this circle")
+  }
+  if (!Number.isInteger(amount) || amount <= 0 || amount % monthlyDue !== 0) {
+    throw new DomainError(
+      "invalid_amount",
+      `Amount must be a positive multiple of ${monthlyDue}`
+    )
+  }
+  const paid = paidByMonth(existing, durationMonths)
+  const result: Array<{ month: number; amount: number }> = []
+  let left = amount
+  for (let i = 0; i < durationMonths && left > 0; i++) {
+    const missing = monthlyDue - paid[i]
+    if (missing <= 0) continue
+    const take = Math.min(missing, left)
+    result.push({ month: i + 1, amount: take })
+    left -= take
+  }
+  if (left > 0) {
+    throw new DomainError(
+      "exceeds_remaining",
+      "Amount is more than the member still owes for this circle"
+    )
+  }
+  return result
+}
+
+/** State of each month for one membership (index 0 = month 1). */
+export function monthStates(input: {
+  monthlyDue: number
+  durationMonths: number
+  currentMonth: number
+  allocations: Array<{ month: number; amount: number }>
+}): MonthState[] {
+  const paid = paidByMonth(input.allocations, input.durationMonths)
+  return paid.map((p, i) => {
+    const month = i + 1
+    if (p >= input.monthlyDue) return "paid"
+    if (month < input.currentMonth) return "overdue"
+    if (month === input.currentMonth) return "due"
+    return "upcoming"
+  })
+}

@@ -1,0 +1,16 @@
+node_modules
+dist
+data
+.output
+.nitro
+.tanstack
+.git
+.env*
+!.env.example
+*.local
+*.tsbuildinfo
+.DS_Store
+Dockerfile
+docker-compose.yml
+.dockerignore
+README.md

@@ -1,0 +1,33 @@
+services:
+  app:
+    build: .
+    image: jam3eati:latest
+    # DockFlare reaches the app by this name (see dockflare.service).
+    container_name: jam3eati
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      BETTER_AUTH_URL: https://${APP_HOSTNAME:?set APP_HOSTNAME in .env}
+    volumes:
+      - jam3eati-data:/app/data
+    # Published through a Cloudflare Tunnel by DockFlare
+    # (https://github.com/ChrispyBacon-dev/DockFlare), which must be running
+    # on this machine and attached to the cloudflare-net network.
+    labels:
+      - dockflare.enable=true
+      - dockflare.hostname=${APP_HOSTNAME}
+      - dockflare.service=http://jam3eati:3000
+    networks:
+      - cloudflare-net
+    # Local access for debugging only; the public traffic goes through the
+    # tunnel.
+    ports:
+      - "127.0.0.1:${HOST_PORT:-3000}:3000"
+
+volumes:
+  jam3eati-data:
+
+networks:
+  cloudflare-net:
+    external: true

@@ -14,3 +14,7 @@ todos.json
 
 # typescript
 *.tsbuildinfo
+!.env.example
+
+# local sqlite + uploads
+data/
