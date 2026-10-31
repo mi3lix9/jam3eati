@@ -21,6 +21,20 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
 import { authClient } from "@/lib/auth-client"
+import { normalizeSaudiPhone } from "@/server/domain"
+
+/**
+ * Members sign in with the phone they registered with, stored normalized
+ * (05XXXXXXXX), so "+966 55…" or Arabic digits must match too. Anything that
+ * isn't a Saudi mobile is a plain username, like the manager's.
+ */
+function toUsername(input: string): string {
+  try {
+    return normalizeSaudiPhone(input)
+  } catch {
+    return input.trim().toLowerCase()
+  }
+}
 
 /** Only same-site paths ("/j/abc"), never "//evil.com" or absolute URLs. */
 function safeRedirect(target: string | undefined): string | undefined {
@@ -53,7 +67,7 @@ function LoginPage() {
     setPending(true)
     setError(null)
     const { error: signInError } = await authClient.signIn.username({
-      username: String(form.get("username")).trim().toLowerCase(),
+      username: toUsername(String(form.get("username"))),
       password: String(form.get("password")),
     })
     if (signInError) {
@@ -90,7 +104,9 @@ function LoginPage() {
                   id="username"
                   name="username"
                   autoComplete="username"
-                  inputMode="tel"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   dir="ltr"
                   placeholder="05XXXXXXXX"
                   className="h-12 rounded-xl px-3.5 rtl:text-end"
