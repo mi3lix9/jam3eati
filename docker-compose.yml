@@ -11,15 +11,21 @@ services:
       BETTER_AUTH_URL: https://${APP_HOSTNAME:?set APP_HOSTNAME in .env}
     volumes:
       - jam3eati-data:/app/data
-    # Published through a Cloudflare Tunnel by DockFlare
-    # (https://github.com/ChrispyBacon-dev/DockFlare), which must be running
-    # on this machine and attached to the cloudflare-net network.
+    # Public: DockFlare (https://github.com/ChrispyBacon-dev/DockFlare)
+    # publishes it through a Cloudflare Tunnel via the cloudflare-net network.
+    # Local network/tailnet: Traefik serves the same hostname via traefik-net,
+    # with local DNS pointing the hostname at this machine.
     labels:
       - dockflare.enable=true
       - dockflare.hostname=${APP_HOSTNAME}
       - dockflare.service=http://jam3eati:3000
+      - traefik.enable=true
+      - traefik.http.routers.jam3eati.rule=Host(`${APP_HOSTNAME}`)
+      - traefik.http.routers.jam3eati.entrypoints=websecure
+      - traefik.http.services.jam3eati.loadbalancer.server.port=3000
     networks:
       - cloudflare-net
+      - traefik-net
     # Local access for debugging only; the public traffic goes through the
     # tunnel.
     ports:
@@ -30,4 +36,6 @@ volumes:
 
 networks:
   cloudflare-net:
+    external: true
+  traefik-net:
     external: true

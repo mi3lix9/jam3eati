@@ -27,6 +27,12 @@ On every start the container applies pending database migrations and, if no
 manager account exists yet, creates one from `MANAGER_*`. DockFlare then
 routes `https://<APP_HOSTNAME>` to the app.
 
+For devices on the local network, the app also carries labels for a
+[Traefik](https://traefik.io/traefik/) instance on the same machine (Docker
+network `traefik-net`) serving the same hostname. Point the hostname at that
+machine in local DNS. If you don't run Traefik, create the network anyway
+(`docker network create traefik-net`) or drop it from `docker-compose.yml`.
+
 The app's port is also bound to `127.0.0.1:3000` for local debugging only.
 
 Update to a new version:
