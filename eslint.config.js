@@ -17,6 +17,12 @@ export default [
   },
   {
     // src/components/ui is vendored by the shadcn CLI; keep it pristine.
-    ignores: ["eslint.config.js", ".prettierrc", "src/components/ui/**"],
+    // public/ is served as-is (plain browser JS, outside the TS project).
+    ignores: [
+      "eslint.config.js",
+      ".prettierrc",
+      "src/components/ui/**",
+      "public/**",
+    ],
   },
 ]

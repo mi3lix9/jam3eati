@@ -1,3 +1,4 @@
+import { useEffect } from "react"
 import {
   HeadContent,
   Link,
@@ -10,6 +11,7 @@ import type { ErrorComponentProps } from "@tanstack/react-router"
 import { CompassIcon, RotateCwIcon, TriangleAlertIcon } from "lucide-react"
 
 import { BrandMark } from "@/components/brand"
+import { registerServiceWorker } from "@/components/install-app"
 import { Button } from "@/components/ui/button"
 import { DirectionProvider } from "@/components/ui/direction"
 import {
@@ -52,6 +54,9 @@ export const Route = createRootRoute({
         media: "(prefers-color-scheme: dark)",
       },
       { name: "apple-mobile-web-app-title", content: "جمعيتي" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
       {
         name: "description",
         content: "جمعيتي · سجّل حصتك في الجمعية وتابع أقساطك وموعد استلامك.",
@@ -65,7 +70,11 @@ export const Route = createRootRoute({
       { rel: "manifest", href: "/manifest.json" },
       { rel: "icon", href: "/logo.svg", type: "image/svg+xml" },
       { rel: "icon", href: "/favicon.ico", sizes: "32x32" },
-      { rel: "apple-touch-icon", href: "/logo192.png" },
+      {
+        rel: "apple-touch-icon",
+        href: "/apple-touch-icon.png",
+        sizes: "180x180",
+      },
     ],
   }),
   errorComponent: RootError,
@@ -75,6 +84,7 @@ export const Route = createRootRoute({
 
 function RootDocument({ children }: { children: React.ReactNode }) {
   const { locale } = Route.useRouteContext()
+  useEffect(registerServiceWorker, [])
   const dir = locale === "ar" ? "rtl" : "ltr"
   return (
     // The theme script sets the `dark` class before hydration.

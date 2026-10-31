@@ -10,6 +10,7 @@ import {
 import { cn } from "cn"
 
 import { BrandMark } from "@/components/brand"
+import { InstallBanner } from "@/components/install-app"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -121,6 +122,7 @@ export function AppShell({
         </div>
       </header>
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-28 md:pb-12">
+        <InstallBanner />
         {children}
       </main>
       <BottomNav nav={nav} />

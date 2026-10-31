@@ -1,33 +1,47 @@
 {
+  "id": "/",
   "short_name": "جمعيتي",
   "name": "جمعيتي · Jam3eati",
   "description": "سجّل حصتك في الجمعية وتابع أقساطك وموعد استلامك",
   "lang": "ar",
   "dir": "rtl",
+  "categories": ["finance"],
   "icons": [
-    {
-      "src": "/favicon.ico",
-      "sizes": "48x48 32x32",
-      "type": "image/x-icon"
-    },
     {
       "src": "/logo.svg",
       "sizes": "any",
-      "type": "image/svg+xml"
+      "type": "image/svg+xml",
+      "purpose": "any"
     },
     {
       "src": "/logo192.png",
+      "sizes": "192x192",
       "type": "image/png",
-      "sizes": "192x192"
+      "purpose": "any"
     },
     {
       "src": "/logo512.png",
+      "sizes": "512x512",
       "type": "image/png",
-      "sizes": "512x512"
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "theme_color": "#0f766e",
   "background_color": "#f8fbfa"
 }
