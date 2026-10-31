@@ -1,10 +1,22 @@
+# Production. Settings come from .env (see .env.example); development has its
+# own file, docker-compose.dev.yml.
+#
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# (.env sets COMPOSE_FILE to this file, so plain `docker compose ...` works too.)
+
+# Fixed project name: the data volume is jam3eati_jam3eati-data wherever the
+# repo is checked out.
+name: jam3eati
+
 services:
   app:
     build: .
     image: jam3eati:latest
     # DockFlare reaches the app by this name (see dockflare.service).
     container_name: jam3eati
-    restart: unless-stopped
+    # Always up: restarts on crash, on Docker restart, and on boot.
+    restart: always
     init: true
     env_file: .env
     environment:

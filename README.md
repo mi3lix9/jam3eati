@@ -7,6 +7,20 @@ default, with English as the second language.
 Stack: TanStack Start (React 19), Drizzle ORM + SQLite (libsql), Better Auth,
 shadcn/ui + Tailwind v4, Bun.
 
+## Production vs development
+
+Each has its own compose file and Docker project, so they never share
+containers or data:
+
+|          | Production                      | Development                            |
+| -------- | ------------------------------- | -------------------------------------- |
+| Compose  | `docker-compose.prod.yml`       | `docker-compose.dev.yml`               |
+| Project  | `jam3eati`                      | `jam3eati-dev`                         |
+| Settings | `.env`                          | `.env.local`                           |
+| Data     | `jam3eati_jam3eati-data` volume | `./data` in the checkout               |
+| Runs     | built image, `restart: always`  | `vite dev` with live reload, on demand |
+| URL      | `https://<APP_HOSTNAME>`        | http://localhost:3001                  |
+
 ## Deploy (Docker + DockFlare)
 
 Requirements: Docker with the Compose plugin, and
@@ -20,8 +34,13 @@ git clone <repo-url> jam3eati && cd jam3eati
 cp .env.example .env
 openssl rand -base64 32        # paste into BETTER_AUTH_SECRET in .env
 # set APP_HOSTNAME and MANAGER_USERNAME / MANAGER_PASSWORD / MANAGER_NAME in .env
-docker compose up -d --build
+bun run deploy
 ```
+
+`bun run deploy` builds and (re)starts production from the committed code. It
+refuses to run with uncommitted changes, so work in progress in the same
+checkout never goes live. The container restarts on its own after a crash, a
+Docker restart or a reboot.
 
 On every start the container applies pending database migrations and, if no
 manager account exists yet, creates one from `MANAGER_*`. DockFlare then
@@ -31,17 +50,19 @@ For devices on the local network, the app also carries labels for a
 [Traefik](https://traefik.io/traefik/) instance on the same machine (Docker
 network `traefik-net`) serving the same hostname. Point the hostname at that
 machine in local DNS. If you don't run Traefik, create the network anyway
-(`docker network create traefik-net`) or drop it from `docker-compose.yml`.
+(`docker network create traefik-net`) or drop it from
+`docker-compose.prod.yml`.
 
 The app's port is also bound to `127.0.0.1:3000` for local debugging only.
 
 Update to a new version:
 
 ```bash
-git pull && docker compose up -d --build
+git pull && bun run deploy
 ```
 
-Logs: `docker compose logs -f app`.
+Logs: `docker compose logs -f app`. (`.env` sets `COMPOSE_FILE`, so plain
+`docker compose` commands act on production.)
 
 ### Data and backups
 
@@ -54,8 +75,8 @@ database:
 docker compose stop app && docker run --rm -v jam3eati_jam3eati-data:/data:ro -v "$PWD":/backup alpine tar czf /backup/jam3eati-$(date +%F).tgz -C /data . && docker compose start app
 ```
 
-(The volume name is `<project>_jam3eati-data`. The project is the folder
-name by default; check it with `docker volume ls`.)
+(The volume is always `jam3eati_jam3eati-data`: the production compose file
+fixes the project name.)
 
 To restore, stop the app, extract the archive into the volume, and start the
 app again:
@@ -66,19 +87,41 @@ docker compose stop app && docker run --rm -v jam3eati_jam3eati-data:/data -v "$
 
 ## Local development
 
+Local settings go in `.env.local`, which overrides `.env` (production) for
+everything below:
+
+```bash
+cat > .env.local <<'ENV'
+DATABASE_URL=file:./data/jam3eati.db
+UPLOAD_DIR=./data/uploads
+BETTER_AUTH_URL=http://localhost:3000
+BETTER_AUTH_SECRET=any-long-local-secret
+MANAGER_USERNAME=05XXXXXXXX
+MANAGER_PASSWORD=local-password
+MANAGER_NAME=Manager
+ENV
+```
+
+Then either run it directly:
+
 ```bash
 bun install
-cp .env.example .env   # then use local paths, e.g.:
-#   DATABASE_URL=file:./data/jam3eati.db
-#   UPLOAD_DIR=./data/uploads
-#   BETTER_AUTH_URL=http://localhost:3000
 bun run db:migrate     # apply migrations + seed the manager
 bun run dev            # http://localhost:3000
+```
+
+or in Docker (`bun install`, migrations and the dev server run inside the
+container; edits reload live):
+
+```bash
+bun run dev:docker     # http://localhost:3001 (DEV_PORT to change)
 ```
 
 | Script                | What it does                                                        |
 | --------------------- | ------------------------------------------------------------------- |
 | `bun run dev`         | Vite dev server on port 3000                                        |
+| `bun run dev:docker`  | Same, in Docker (`docker-compose.dev.yml`) on port 3001             |
+| `bun run deploy`      | Build and restart production from committed code                    |
 | `bun run build`       | Production build to `dist/` (client, server, bundled migrations)    |
 | `bun run start`       | Serve the production build on `PORT` (default 3000)                 |
 | `bun run db:generate` | Generate a migration in `drizzle/` after editing `src/db/schema.ts` |

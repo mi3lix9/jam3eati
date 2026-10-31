@@ -9,6 +9,8 @@
     "start": "srvx --prod -s ../client dist/server/server.js",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun scripts/migrate.ts",
+    "dev:docker": "docker compose -f docker-compose.dev.yml up",
+    "deploy": "sh scripts/deploy.sh",
     "preview": "vite preview",
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx}\"",

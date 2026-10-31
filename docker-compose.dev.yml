@@ -1,0 +1,36 @@
+# Development: `vite dev` with live reload, on http://localhost:3001.
+#
+#   docker compose -f docker-compose.dev.yml up
+#
+# Uses the source tree as-is, the dev database in ./data, and the settings in
+# .env.local. Separate project from production (docker-compose.prod.yml): no
+# shared containers or volumes, and no DockFlare/Traefik labels, so it is never
+# public.
+
+name: jam3eati-dev
+
+services:
+  app:
+    image: oven/bun:1.4
+    container_name: jam3eati-dev
+    working_dir: /app
+    # Host user, so files the dev server writes (data/, routeTree.gen.ts,
+    # node_modules) stay owned by you.
+    user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
+    init: true
+    command:
+      - sh
+      - -c
+      - bun install && bun run db:migrate && bun --bun run dev --host 0.0.0.0
+    env_file:
+      - path: .env.local
+        required: true
+    # These win over .env/.env.local, which vite also reads from the mount.
+    environment:
+      DATABASE_URL: file:./data/jam3eati.db
+      UPLOAD_DIR: ./data/uploads
+      BETTER_AUTH_URL: http://localhost:${DEV_PORT:-3001}
+    volumes:
+      - .:/app
+    ports:
+      - "127.0.0.1:${DEV_PORT:-3001}:3000"
