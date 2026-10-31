@@ -1,5 +1,10 @@
 import { Link, createFileRoute } from "@tanstack/react-router"
-import { ChevronLeftIcon, ChevronRightIcon, WalletIcon } from "lucide-react"
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  PencilIcon,
+  WalletIcon,
+} from "lucide-react"
 import { cn } from "cn"
 
 import { MembershipStatusBadge } from "@/components/membership-status"
@@ -22,6 +27,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   useCount,
+  useFormatDayMonth,
   useFormatMoney,
   useFormatMonth,
   useLocale,
@@ -29,7 +35,7 @@ import {
 } from "@/i18n"
 import type { MemberCircle } from "@/server/member/circles"
 import { getMyCircles } from "@/server/member/circles"
-import { calendarMonth } from "@/server/domain"
+import { calendarMonth, collectionWindow } from "@/server/domain"
 
 import {
   MonthStateBadge,
@@ -186,6 +192,21 @@ function CircleCard({ circle }: { circle: MemberCircle }) {
             )}
           </>
         )}
+        {circle.circleStatus === "draft" && circle.registrationOpen && (
+          <Button
+            variant={rejected ? "default" : "outline"}
+            className="h-11 w-full"
+            asChild
+          >
+            <Link
+              to="/me/circles/$membershipId/edit"
+              params={{ membershipId: circle.membershipId }}
+            >
+              <PencilIcon />
+              {t(rejected ? "member.reapply.button" : "member.edit.button")}
+            </Link>
+          </Button>
+        )}
         <Button variant="ghost" className="h-11 w-full" asChild>
           <Link
             to="/me/circles/$membershipId"
@@ -209,9 +230,11 @@ function Stat({ label, value }: { label: string; value: string }) {
   )
 }
 
+/** The installment being collected, with its 27th → 5th payment window. */
 function ThisMonth({ circle }: { circle: MemberCircle }) {
   const t = useT()
   const formatMonth = useFormatMonth()
+  const formatDayMonth = useFormatDayMonth()
   if (circle.currentMonth < 1 || circle.currentMonth > circle.months.length) {
     const label =
       circle.currentMonth < 1
@@ -225,15 +248,39 @@ function ThisMonth({ circle }: { circle: MemberCircle }) {
   }
 
   const current = circle.months[circle.currentMonth - 1]
+  const dates = collectionWindow(current.calendarMonth)
+  const next = circle.months.at(circle.currentMonth)
 
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/50 p-3">
-      <div className="flex flex-col">
+      <div className="flex min-w-0 flex-col gap-0.5">
         <span className="text-xs text-muted-foreground">
           {t("member.circle.thisMonth")}
         </span>
         <span className="font-semibold">
           {formatMonth(current.calendarMonth)}
+        </span>
+        <span
+          className={cn(
+            "text-xs text-muted-foreground",
+            current.state === "overdue" && "text-destructive"
+          )}
+        >
+          {circle.collectionOpen
+            ? t("collection.window", {
+                opens: formatDayMonth(dates.opens),
+                closes: formatDayMonth(dates.closes),
+              })
+            : current.state === "overdue"
+              ? t("collection.closed", {
+                  date: formatDayMonth(dates.closes),
+                })
+              : next &&
+                t("collection.next", {
+                  date: formatDayMonth(
+                    collectionWindow(next.calendarMonth).opens
+                  ),
+                })}
         </span>
       </div>
       <MonthStateBadge state={current.state} className="h-7 px-3 text-sm" />

@@ -17,7 +17,7 @@ import {
   assertScheduleComplete,
   calendarMonth,
   circleCalculator,
-  circleMonthAt,
+  collectionAt,
   DomainError,
   monthStates,
   paidByMonth,
@@ -46,8 +46,13 @@ export interface CircleSummary {
   registrationOpen: boolean
   /** Code of the public registration link. */
   inviteCode: string
-  /** 1-based; may be <1 before the start or >duration after the end. */
+  /**
+   * Circle month being collected (moves forward on the 27th); may be <1
+   * before the first window or >duration after the last.
+   */
   currentMonth: number
+  /** Whether currentMonth's collection window (27th → 5th) is open now. */
+  collectionOpen: boolean
   /** Shares of pending + approved memberships (slots held). */
   totalShares: number
   /** Slots held by approved memberships. */
@@ -105,6 +110,7 @@ export interface CircleDetail {
     | "inviteCode"
   >
   currentMonth: number
+  collectionOpen: boolean
   /** Shares of pending + approved memberships. */
   totalShares: number
   /** Same as circle.slotsPerMonth. */
@@ -158,6 +164,7 @@ export const listCircles = createServerFn({ method: "GET" }).handler(
     })
     const now = new Date()
     return rows.map((c) => {
+      const collection = collectionAt(c.startMonth, now)
       const held = c.memberships.filter((m) => m.status !== "rejected")
       const slots = (status: MembershipStatus) =>
         c.memberships
@@ -175,7 +182,8 @@ export const listCircles = createServerFn({ method: "GET" }).handler(
         maxSlotsPerPerson: c.maxSlotsPerPerson,
         registrationOpen: c.registrationOpen,
         inviteCode: c.inviteCode,
-        currentMonth: circleMonthAt(c.startMonth, now),
+        currentMonth: collection.month,
+        collectionOpen: collection.open,
         totalShares: held.reduce((n, m) => n + m.shares.length, 0),
         approvedSlots: slots("approved"),
         pendingSlots: slots("pending"),
@@ -315,7 +323,7 @@ export const getCircle = createServerFn({ method: "GET" })
       },
     })
     if (!row) throw new Error("not_found")
-    const currentMonth = circleMonthAt(row.startMonth, new Date())
+    const collection = collectionAt(row.startMonth, new Date())
     const memberships = [...row.memberships].sort((a, b) =>
       a.user.name.localeCompare(b.user.name)
     )
@@ -333,7 +341,7 @@ export const getCircle = createServerFn({ method: "GET" })
         states: monthStates({
           monthlyDue,
           durationMonths: row.durationMonths,
-          currentMonth,
+          collection,
           allocations: m.allocations,
         }),
         pendingPayments: m.payments.length,
@@ -390,7 +398,8 @@ export const getCircle = createServerFn({ method: "GET" })
         registrationOpen: row.registrationOpen,
         inviteCode: row.inviteCode,
       },
-      currentMonth,
+      currentMonth: collection.month,
+      collectionOpen: collection.open,
       totalShares: shares.length,
       perMonth: row.slotsPerMonth,
       calculator: circleCalculator(row),
@@ -504,7 +513,7 @@ export const assignShare = createServerFn({ method: "POST" })
     if (c.status === "completed") throw new Error("circle_completed")
     if (target.payout) throw new Error("share_paid_out")
     if (c.status === "active") {
-      const current = circleMonthAt(c.startMonth, new Date())
+      const current = collectionAt(c.startMonth, new Date()).month
       if (target.payoutMonth !== null && target.payoutMonth < current) {
         throw new Error("month_passed")
       }

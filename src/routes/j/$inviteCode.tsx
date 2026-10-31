@@ -65,8 +65,8 @@ import {
   clampSelection,
   selectedCount,
   selectedMonths,
-} from "./-components/slot-picker"
-import type { Selection } from "./-components/slot-picker"
+} from "@/components/slot-picker"
+import type { Selection } from "@/components/slot-picker"
 
 export const Route = createFileRoute("/j/$inviteCode")({
   loader: async ({ params }) => {
@@ -181,7 +181,9 @@ function RegistrationPage() {
   const count = selectedCount(selection)
   const max = info.maxSlotsPerPerson ?? Infinity
   const loginHref = `/login?redirect=${encodeURIComponent(`/j/${inviteCode}`)}`
-  const showForm = info.canRegister && !info.viewer
+  // A rejected member may send a new request while registration is open.
+  const reapply = info.viewer?.status === "rejected" && info.canRegister
+  const showForm = info.canRegister && (!info.viewer || reapply)
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -269,7 +271,7 @@ function RegistrationPage() {
       <main className={cn("flex flex-col gap-6 pb-10", showForm && "pb-40")}>
         <CircleHero info={info} />
 
-        {info.viewer ? (
+        {info.viewer && !reapply ? (
           <ViewerStatus viewer={info.viewer} />
         ) : !info.canRegister ? (
           <ClosedNotice info={info} loginHref={user ? null : loginHref} />
@@ -281,6 +283,13 @@ function RegistrationPage() {
             onSubmit={onSubmit}
             className="flex flex-col gap-6"
           >
+            {reapply && (
+              <Alert className="border-warning/40 bg-warning/10">
+                <AlertDescription>
+                  {t("public.viewer.reapply")}
+                </AlertDescription>
+              </Alert>
+            )}
             <section id="slots" className="flex scroll-mt-4 flex-col gap-3">
               <SectionTitle
                 step={1}

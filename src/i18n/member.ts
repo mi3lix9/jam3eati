@@ -26,7 +26,7 @@ const ar = {
   "member.circle.completed": "منتهية",
   "member.circle.ended": "انتهت مدة الجمعية",
   "member.circle.startsIn": "تبدأ في {month}",
-  "member.circle.thisMonth": "هذا الشهر",
+  "member.circle.thisMonth": "القسط الحالي",
   "member.circle.shareCount": "حصصي",
   "member.circle.monthlyDue": "القسط الشهري",
   "member.circle.overdueCount": "أشهر متأخرة: {count}",
@@ -47,14 +47,15 @@ const ar = {
   "member.payments.receipt": "الإيصال",
   "member.payments.covers": "تغطي: {months}",
   "member.payments.reviewNote": "ملاحظة المدير: {note}",
-  "member.pay.button": "إرسال دفعة",
-  "member.pay.title": "إرسال دفعة",
-  "member.pay.description": "حوّل المبلغ ثم ارفع صورة الإيصال ليراجعها المدير.",
+  "member.pay.button": "إرسال إيصال التحويل",
+  "member.pay.title": "إيصال التحويل البنكي",
+  "member.pay.description":
+    "حوّل المبلغ بتحويل بنكي، ثم ارفع إيصال التحويل ليراجعه المدير.",
   "member.pay.months": "عدد الأشهر",
   "member.pay.monthsOption": "{count} شهر",
   "member.pay.amount": "المبلغ المطلوب",
-  "member.pay.receipt": "صورة الإيصال",
-  "member.pay.receiptHint": "صورة أو ملف PDF، بحد أقصى 10 ميجابايت.",
+  "member.pay.receipt": "إيصال التحويل البنكي",
+  "member.pay.receiptHint": "صورة الإيصال أو ملف PDF، بحد أقصى 10 ميجابايت.",
   "member.pay.note": "ملاحظة (اختياري)",
   "member.pay.chooseFile": "اختيار ملف",
   "member.pay.takePhoto": "التقاط صورة",
@@ -75,6 +76,31 @@ const ar = {
   "member.account.success": "تم تغيير كلمة المرور",
   "member.account.failed":
     "تعذّر تغيير كلمة المرور، تأكد من كلمة المرور الحالية",
+  "member.edit.button": "تعديل حصصي",
+  "member.edit.title": "تعديل حصصي",
+  "member.edit.description":
+    "أضف حصة أو احذفها أو غيّر شهر استلامها، ما دامت الجمعية لم تبدأ.",
+  "member.edit.unassigned":
+    "لديك {slots} أضافها المدير بدون شهر استلام، وستبقى كما هي.",
+  "member.edit.save": "حفظ التعديلات",
+  "member.edit.saved": "تم حفظ حصصك",
+  "member.edit.pickOne": "اختر حصة واحدة على الأقل، أو انسحب من الجمعية",
+  "member.edit.locked":
+    "أُغلق التسجيل في هذه الجمعية، فلا يمكن تعديل الحصص أو الانسحاب. تواصل مع المدير إن احتجت تغييرًا.",
+  "member.edit.reapprove":
+    "تسجيلك معتمد. أي تعديل على حصصك يعيد طلبك للمراجعة حتى يوافق المدير عليه من جديد.",
+  "member.edit.savedReapprove": "تم حفظ حصصك، وطلبك الآن بانتظار موافقة المدير",
+  "member.reapply.button": "تقديم طلب جديد",
+  "member.reapply.description":
+    "لم يُقبل طلبك السابق. اختر حصصًا جديدة وأرسل طلبًا جديدًا ليراجعه المدير.",
+  "member.reapply.submit": "إرسال الطلب",
+  "member.reapply.sent": "تم إرسال طلبك الجديد، وهو الآن قيد المراجعة",
+  "member.edit.withdraw": "الانسحاب من الجمعية",
+  "member.edit.withdrawTitle": "الانسحاب من {name}؟",
+  "member.edit.withdrawDescription":
+    "سيُلغى تسجيلك وتُحرَّر جميع حصصك لغيرك. يمكنك التسجيل من جديد عبر رابط الدعوة ما دام التسجيل مفتوحًا.",
+  "member.edit.withdrawConfirm": "انسحاب",
+  "member.edit.withdrawn": "تم انسحابك من الجمعية",
   "error.circle_not_active": "الجمعية لم تبدأ بعد",
 } as const
 
@@ -106,7 +132,7 @@ const en: Record<keyof typeof ar, string> = {
   "member.circle.completed": "Completed",
   "member.circle.ended": "The circle has ended",
   "member.circle.startsIn": "Starts in {month}",
-  "member.circle.thisMonth": "This month",
+  "member.circle.thisMonth": "Current installment",
   "member.circle.shareCount": "My slots",
   "member.circle.monthlyDue": "Monthly due",
   "member.circle.overdueCount": "Overdue months: {count}",
@@ -127,15 +153,15 @@ const en: Record<keyof typeof ar, string> = {
   "member.payments.receipt": "Receipt",
   "member.payments.covers": "Covers: {months}",
   "member.payments.reviewNote": "Manager's note: {note}",
-  "member.pay.button": "Submit payment",
-  "member.pay.title": "Submit payment",
+  "member.pay.button": "Upload transfer receipt",
+  "member.pay.title": "Bank transfer receipt",
   "member.pay.description":
-    "Transfer the amount, then upload the receipt for the manager to review.",
+    "Send the amount by bank transfer, then upload the receipt for the manager to review.",
   "member.pay.months": "Number of months",
   "member.pay.monthsOption": "{count} month(s)",
   "member.pay.amount": "Amount to pay",
-  "member.pay.receipt": "Receipt",
-  "member.pay.receiptHint": "An image or PDF, up to 10 MB.",
+  "member.pay.receipt": "Bank transfer receipt",
+  "member.pay.receiptHint": "A photo of the receipt or a PDF, up to 10 MB.",
   "member.pay.note": "Note (optional)",
   "member.pay.chooseFile": "Choose file",
   "member.pay.takePhoto": "Take photo",
@@ -156,6 +182,32 @@ const en: Record<keyof typeof ar, string> = {
   "member.account.success": "Password changed",
   "member.account.failed":
     "Couldn't change the password. Check your current password.",
+  "member.edit.button": "Edit my slots",
+  "member.edit.title": "Edit my slots",
+  "member.edit.description":
+    "Add or remove slots, or change their payout month, until the circle starts.",
+  "member.edit.unassigned":
+    "You have {slots} added by the manager without a payout month; they stay as they are.",
+  "member.edit.save": "Save changes",
+  "member.edit.saved": "Your slots were saved",
+  "member.edit.pickOne": "Pick at least one slot, or withdraw from the circle",
+  "member.edit.locked":
+    "Registration for this circle is closed, so slots can't change and you can't withdraw. Contact the manager if you need a change.",
+  "member.edit.reapprove":
+    "Your registration is approved. Any change to your slots sends it back for review until the manager approves it again.",
+  "member.edit.savedReapprove":
+    "Your slots were saved and your registration is waiting for the manager's approval",
+  "member.reapply.button": "Send a new request",
+  "member.reapply.description":
+    "Your earlier request wasn't accepted. Pick new slots and send a new request for the manager to review.",
+  "member.reapply.submit": "Send request",
+  "member.reapply.sent": "Your new request was sent and is pending review",
+  "member.edit.withdraw": "Withdraw from the circle",
+  "member.edit.withdrawTitle": "Withdraw from {name}?",
+  "member.edit.withdrawDescription":
+    "Your registration is cancelled and all your slots are released. You can register again from the invite link while registration is open.",
+  "member.edit.withdrawConfirm": "Withdraw",
+  "member.edit.withdrawn": "You withdrew from the circle",
   "error.circle_not_active": "The circle hasn't started yet",
 }
 

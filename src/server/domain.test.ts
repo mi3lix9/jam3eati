@@ -8,7 +8,11 @@ import {
   assertScheduleComplete,
   assertWithinSlotLimit,
   circleCalculator,
+  collectionAt,
+  collectionWindow,
+  monthStates,
   normalizeSaudiPhone,
+  planSlotChanges,
   slotAvailability,
 } from "./domain"
 
@@ -198,5 +202,125 @@ describe("normalizeSaudiPhone", () => {
     "0512 345 67x",
   ])("rejects %s", (input) => {
     expect(codeOf(() => normalizeSaudiPhone(input))).toBe("invalid_phone")
+  })
+})
+
+describe("collectionAt", () => {
+  // Circle starts January 2027: month 1 = Jan, month 2 = Feb.
+  const at = (iso: string) => collectionAt("2027-01", new Date(iso))
+
+  test.each([
+    ["2026-12-26T12:00:00+03:00", 0, false],
+    ["2026-12-27T00:00:00+03:00", 1, true],
+    ["2027-01-05T23:59:00+03:00", 1, true],
+    ["2027-01-06T00:00:00+03:00", 1, false],
+    ["2027-01-26T23:59:00+03:00", 1, false],
+    ["2027-01-27T00:00:00+03:00", 2, true],
+    ["2027-02-03T10:00:00+03:00", 2, true],
+  ])("%s → month %i, open %p", (iso, month, open) => {
+    expect(at(iso)).toEqual({ month, open })
+  })
+
+  test("uses the Riyadh calendar, not the server's", () => {
+    // 21:00 UTC on 26 Dec is already 27 Dec in Riyadh.
+    expect(at("2026-12-26T21:00:00Z")).toEqual({ month: 1, open: true })
+    expect(at("2026-12-26T20:59:00Z")).toEqual({ month: 0, open: false })
+  })
+
+  test("rolls over the year", () => {
+    expect(
+      collectionAt("2026-11", new Date("2026-12-28T12:00:00+03:00"))
+    ).toEqual({ month: 3, open: true })
+  })
+})
+
+describe("collectionWindow", () => {
+  test("opens on the 27th of the month before and closes on the 5th", () => {
+    expect(collectionWindow("2027-01")).toEqual({
+      opens: "2026-12-27",
+      closes: "2027-01-05",
+    })
+    expect(collectionWindow("2027-03")).toEqual({
+      opens: "2027-02-27",
+      closes: "2027-03-05",
+    })
+  })
+})
+
+describe("monthStates", () => {
+  const states = (month: number, open: boolean, paidMonths: number[] = []) =>
+    monthStates({
+      monthlyDue: 500,
+      durationMonths: 4,
+      collection: { month, open },
+      allocations: paidMonths.map((m) => ({ month: m, amount: 500 })),
+    })
+
+  test("the month being collected is due while its window is open", () => {
+    expect(states(2, true, [1])).toEqual([
+      "paid",
+      "due",
+      "upcoming",
+      "upcoming",
+    ])
+  })
+
+  test("it turns overdue once the window closes on the 5th", () => {
+    expect(states(2, false, [1])).toEqual([
+      "paid",
+      "overdue",
+      "upcoming",
+      "upcoming",
+    ])
+  })
+
+  test("paid months stay paid, earlier unpaid months are overdue", () => {
+    expect(states(3, true, [2])).toEqual(["overdue", "paid", "due", "upcoming"])
+  })
+
+  test("before the first window everything is upcoming", () => {
+    expect(states(0, false)).toEqual([
+      "upcoming",
+      "upcoming",
+      "upcoming",
+      "upcoming",
+    ])
+  })
+})
+
+describe("planSlotChanges", () => {
+  const shares = [
+    { id: "a", payoutMonth: 2 },
+    { id: "b", payoutMonth: 5 },
+    { id: "c", payoutMonth: 5 },
+  ]
+
+  test("no change keeps every share", () => {
+    expect(planSlotChanges(shares, [2, 5, 5])).toEqual({ drop: [], add: [] })
+  })
+
+  test("adding a slot only inserts it", () => {
+    expect(planSlotChanges(shares, [2, 5, 5, 7])).toEqual({
+      drop: [],
+      add: [7],
+    })
+  })
+
+  test("removing one of two slots in a month drops one share", () => {
+    expect(planSlotChanges(shares, [2, 5])).toEqual({ drop: ["c"], add: [] })
+  })
+
+  test("moving a slot drops the old month and adds the new", () => {
+    expect(planSlotChanges(shares, [3, 5, 5])).toEqual({
+      drop: ["a"],
+      add: [3],
+    })
+  })
+
+  test("an empty pick drops everything", () => {
+    expect(planSlotChanges(shares, [])).toEqual({
+      drop: ["a", "b", "c"],
+      add: [],
+    })
   })
 })

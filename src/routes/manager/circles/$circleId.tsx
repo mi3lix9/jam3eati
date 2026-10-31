@@ -8,13 +8,14 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   useCount,
+  useFormatDayMonth,
   useFormatMoney,
   useFormatMonth,
   useLocale,
   useT,
 } from "@/i18n"
 import { getAppOrigin } from "@/lib/origin"
-import { calendarMonth } from "@/server/domain"
+import { calendarMonth, collectionWindow } from "@/server/domain"
 import { getCircle, listRegistrations } from "@/server/manager/circles"
 
 import { BoardTab } from "../-components/board-tab"
@@ -68,10 +69,11 @@ function CirclePage() {
   const count = useCount()
   const formatMoney = useFormatMoney()
   const formatMonth = useFormatMonth()
+  const formatDayMonth = useFormatDayMonth()
   const navigate = useNavigate({ from: Route.fullPath })
   const { detail, registrations, origin } = Route.useLoaderData()
   const search = Route.useSearch()
-  const { circle, currentMonth, calculator } = detail
+  const { circle, currentMonth, collectionOpen, calculator } = detail
   const BackIcon = locale === "ar" ? ArrowRightIcon : ArrowLeftIcon
   const draft = circle.status === "draft"
   const tab: Tab = search.tab ?? (draft ? "registrations" : "board")
@@ -79,6 +81,8 @@ function CirclePage() {
     (r) => r.status === "pending"
   ).length
   const inRange = currentMonth >= 1 && currentMonth <= circle.durationMonths
+  const current = calendarMonth(circle.startMonth, currentMonth)
+  const collection = collectionWindow(current)
   // Payment tracking is about members who are in; rejected ones only clutter it.
   const activeDetail = {
     ...detail,
@@ -130,10 +134,17 @@ function CirclePage() {
           {!draft &&
             inRange &&
             ` · ${t("manager.circle.currentMonth", {
-              month: formatMonth(
-                calendarMonth(circle.startMonth, currentMonth)
-              ),
-            })}`}
+              month: formatMonth(current),
+            })} · ${
+              collectionOpen
+                ? t("collection.window", {
+                    opens: formatDayMonth(collection.opens),
+                    closes: formatDayMonth(collection.closes),
+                  })
+                : t("collection.closed", {
+                    date: formatDayMonth(collection.closes),
+                  })
+            }`}
         </p>
       </div>
 

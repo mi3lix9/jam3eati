@@ -60,6 +60,8 @@ const ar = {
   "public.viewer.rejected.description":
     "اعتذر المدير عن قبول تسجيلك في هذه الجمعية.",
   "public.viewer.open": "عرض حالة طلبي",
+  "public.viewer.reapply":
+    "لم يُقبل طلبك السابق. يمكنك اختيار حصص جديدة وإرسال طلب جديد.",
 
   "public.closed.title": "التسجيل مغلق",
   "public.closed.description": "أغلق المدير التسجيل في هذه الجمعية حاليًا.",
@@ -134,6 +136,8 @@ const en: Record<keyof typeof ar, string> = {
   "public.viewer.rejected.description":
     "The manager declined your registration for this circle.",
   "public.viewer.open": "View my registration",
+  "public.viewer.reapply":
+    "Your earlier request wasn't accepted. You can pick new slots and send a new request.",
 
   "public.closed.title": "Registration is closed",
   "public.closed.description":

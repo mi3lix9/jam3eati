@@ -151,6 +151,19 @@ export function useFormatShortMonth(): (yearMonth: string) => string {
   return (yearMonth) => format.format(yearMonthDate(yearMonth))
 }
 
+/** "YYYY-MM-DD" → "27 ديسمبر" / "Dec 27". */
+export function useFormatDayMonth(): (isoDate: string) => string {
+  const locale = useLocale()
+  const format = new Intl.DateTimeFormat(intlLocale(locale), {
+    day: "numeric",
+    month: "long",
+  })
+  return (isoDate) => {
+    const [year, month, day] = isoDate.split("-").map(Number)
+    return format.format(new Date(year, month - 1, day))
+  }
+}
+
 /** "4 أكتوبر 2026" / "Oct 4, 2026". */
 export function useFormatDate(): (date: Date) => string {
   const locale = useLocale()

@@ -16,7 +16,7 @@ import { membership, payment } from "@/db/schema"
 import {
   allocatePayment,
   calendarMonth,
-  circleMonthAt,
+  collectionAt,
   monthStates,
   paidByMonth,
 } from "@/server/domain"
@@ -62,6 +62,8 @@ export interface MemberCircle {
   reviewNote: string | null
   circleName: string
   circleStatus: CircleStatus
+  /** Manager switch; while open (and draft) the member may edit their slots. */
+  registrationOpen: boolean
   baseAmount: number
   durationMonths: number
   startMonth: string
@@ -69,8 +71,13 @@ export interface MemberCircle {
   shareCount: number
   /** shareCount * baseAmount */
   monthlyDue: number
-  /** Circle month of today; <1 before start, >durationMonths after the end. */
+  /**
+   * Circle month being collected (moves forward on the 27th); <1 before the
+   * first window, >durationMonths after the last.
+   */
   currentMonth: number
+  /** Whether currentMonth's collection window (27th → 5th) is open now. */
+  collectionOpen: boolean
   months: MemberMonth[]
   overdueCount: number
   pendingCount: number
@@ -146,11 +153,11 @@ function toMemberCircle(row: MembershipRow, now: Date): MemberCircle {
   const { circle } = row
   const shareCount = row.shares.length
   const monthlyDue = shareCount * circle.baseAmount
-  const currentMonth = circleMonthAt(circle.startMonth, now)
+  const collection = collectionAt(circle.startMonth, now)
   const states = monthStates({
     monthlyDue,
     durationMonths: circle.durationMonths,
-    currentMonth,
+    collection,
     allocations: row.allocations,
   })
   const paid = paidByMonth(row.allocations, circle.durationMonths)
@@ -188,13 +195,15 @@ function toMemberCircle(row: MembershipRow, now: Date): MemberCircle {
     reviewNote: row.reviewNote,
     circleName: circle.name,
     circleStatus: circle.status,
+    registrationOpen: circle.registrationOpen,
     baseAmount: circle.baseAmount,
     durationMonths: circle.durationMonths,
     startMonth: circle.startMonth,
     slotsPerMonth: circle.slotsPerMonth,
     shareCount,
     monthlyDue,
-    currentMonth,
+    currentMonth: collection.month,
+    collectionOpen: collection.open,
     months,
     overdueCount: states.filter((s) => s === "overdue").length,
     pendingCount: row.payments.filter((p) => p.status === "pending").length,

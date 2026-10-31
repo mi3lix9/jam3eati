@@ -6,6 +6,7 @@ import {
   MinusIcon,
   PaperclipIcon,
   PlusIcon,
+  ReceiptIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "cn"
@@ -108,7 +109,10 @@ export function MonthStrip({
   )
 }
 
-/** "Submit payment" button + dialog; disabled when nothing is left to submit. */
+/**
+ * "Upload transfer receipt" button + dialog; disabled when nothing is left to
+ * submit. Starts at the months owed now (overdue + due), at least one.
+ */
 export function PayDialog({
   circle,
   size = "lg",
@@ -130,11 +134,14 @@ export function PayDialog({
 
   const max = circle.payableMonths
   const disabled = circle.circleStatus === "draft" || max < 1
+  const owed = circle.months.filter(
+    (m) => m.state === "overdue" || m.state === "due"
+  ).length
 
   function reset(next: boolean) {
     setOpen(next)
     if (next) {
-      setMonths(1)
+      setMonths(Math.min(max, Math.max(1, owed)))
       setReceipt(null)
     }
   }
@@ -169,6 +176,7 @@ export function PayDialog({
     <Dialog open={open} onOpenChange={reset}>
       <DialogTrigger asChild>
         <Button size={size} className={className} disabled={disabled}>
+          <ReceiptIcon />
           {t("member.pay.button")}
         </Button>
       </DialogTrigger>

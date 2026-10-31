@@ -14,6 +14,9 @@
  *   nothing is deducted from a payout.
  * - A payment covers whole months. It fills the earliest unpaid month first
  *   (overdue months included), then future months. No penalties.
+ * - Each month is collected from the 27th of the month before through the 5th
+ *   (January: 27 Dec – 5 Jan); the payout goes out once it closes. An unpaid
+ *   month is "due" while its window is open and "overdue" after it closes.
  */
 
 export type MonthState = "paid" | "due" | "overdue" | "upcoming"
@@ -46,10 +49,52 @@ export class DomainError extends Error {
 
 const START_MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/
 
-/** 1-based month of the circle containing `date`; may be <1 or >duration. */
-export function circleMonthAt(startMonth: string, date: Date): number {
+/** Day of the month before a circle month when its collection opens. */
+export const COLLECTION_OPENS_DAY = 27
+/** Last day of a circle month's own calendar month to pay it on time. */
+export const COLLECTION_CLOSES_DAY = 5
+
+/** Saudi Arabia is UTC+3 all year; the server itself may run in UTC. */
+const RIYADH_OFFSET_MS = 3 * 60 * 60 * 1000
+
+export interface Collection {
+  /**
+   * Circle month whose collection is open, or else the last one that closed.
+   * Moves to the next month on the 27th. 1-based; may be <1 before the first
+   * window opens or >durationMonths after the last one.
+   */
+  month: number
+  /** True from the 27th of the month before through the 5th. */
+  open: boolean
+}
+
+/** Where collection stands at `date`, on the Riyadh calendar. */
+export function collectionAt(startMonth: string, date: Date): Collection {
   const [year, month] = startMonth.split("-").map(Number)
-  return (date.getFullYear() - year) * 12 + (date.getMonth() + 1 - month) + 1
+  const riyadh = new Date(date.getTime() + RIYADH_OFFSET_MS)
+  const day = riyadh.getUTCDate()
+  const calendarIndex =
+    (riyadh.getUTCFullYear() - year) * 12 +
+    (riyadh.getUTCMonth() + 1 - month) +
+    1
+  return {
+    month: day >= COLLECTION_OPENS_DAY ? calendarIndex + 1 : calendarIndex,
+    open: day >= COLLECTION_OPENS_DAY || day <= COLLECTION_CLOSES_DAY,
+  }
+}
+
+/** "YYYY-MM-DD" bounds of the collection window of calendar month "YYYY-MM". */
+export function collectionWindow(yearMonth: string): {
+  opens: string
+  closes: string
+} {
+  const [year, month] = yearMonth.split("-").map(Number)
+  const before = new Date(year, month - 2, 1)
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return {
+    opens: `${before.getFullYear()}-${pad(before.getMonth() + 1)}-${COLLECTION_OPENS_DAY}`,
+    closes: `${yearMonth}-${pad(COLLECTION_CLOSES_DAY)}`,
+  }
 }
 
 /** "YYYY-MM" for circle month `index` (1-based). */
@@ -286,6 +331,29 @@ export function normalizeSaudiPhone(input: string): string {
   return `0${digits}`
 }
 
+/**
+ * Turns a member's dated shares into `months` (one entry per wanted slot)
+ * with the fewest changes: a share whose month is still wanted is kept, the
+ * rest are dropped, and missing months are added.
+ */
+export function planSlotChanges(
+  current: Array<{ id: string; payoutMonth: number }>,
+  months: number[]
+): { drop: string[]; add: number[] } {
+  const wanted = new Map<number, number>()
+  for (const m of months) wanted.set(m, (wanted.get(m) ?? 0) + 1)
+  const drop: string[] = []
+  for (const s of current) {
+    const left = wanted.get(s.payoutMonth) ?? 0
+    if (left > 0) wanted.set(s.payoutMonth, left - 1)
+    else drop.push(s.id)
+  }
+  const add = [...wanted]
+    .flatMap(([month, count]) => Array.from({ length: count }, () => month))
+    .sort((a, b) => a - b)
+  return { drop, add }
+}
+
 /** counts[i] = shares paying out in month i+1. */
 export function countByMonth(
   payoutMonths: Array<number | null>,
@@ -353,15 +421,16 @@ export function allocatePayment(input: {
 export function monthStates(input: {
   monthlyDue: number
   durationMonths: number
-  currentMonth: number
+  collection: Collection
   allocations: Array<{ month: number; amount: number }>
 }): MonthState[] {
+  const { collection } = input
   const paid = paidByMonth(input.allocations, input.durationMonths)
   return paid.map((p, i) => {
     const month = i + 1
     if (p >= input.monthlyDue) return "paid"
-    if (month < input.currentMonth) return "overdue"
-    if (month === input.currentMonth) return "due"
+    if (month < collection.month) return "overdue"
+    if (month === collection.month) return collection.open ? "due" : "overdue"
     return "upcoming"
   })
 }

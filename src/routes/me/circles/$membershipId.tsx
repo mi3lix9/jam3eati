@@ -4,6 +4,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   PartyPopperIcon,
+  PencilIcon,
   ReceiptIcon,
 } from "lucide-react"
 import { cn } from "cn"
@@ -97,6 +98,10 @@ function CircleDetail() {
   const { welcome } = Route.useSearch()
   const running =
     circle.membershipStatus === "approved" && circle.circleStatus !== "draft"
+  const editable =
+    circle.circleStatus === "draft" &&
+    circle.registrationOpen &&
+    circle.membershipStatus !== "rejected"
 
   return (
     <div className="flex flex-col gap-4">
@@ -135,6 +140,18 @@ function CircleDetail() {
 
       <RegistrationStatusPanel circle={circle} />
 
+      {editable && circle.membershipStatus === "rejected" && (
+        <Button className="h-12 w-full rounded-xl text-base" asChild>
+          <Link
+            to="/me/circles/$membershipId/edit"
+            params={{ membershipId: circle.membershipId }}
+          >
+            <PencilIcon />
+            {t("member.reapply.button")}
+          </Link>
+        </Button>
+      )}
+
       {circle.membershipStatus !== "rejected" && (
         <dl className="grid grid-cols-2 gap-2.5">
           <div className="flex flex-col gap-0.5 rounded-xl border bg-card p-3">
@@ -172,8 +189,19 @@ function CircleDetail() {
               )}
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-col gap-3">
             <PayoutList circle={circle} />
+            {editable && (
+              <Button variant="outline" className="h-11 w-full" asChild>
+                <Link
+                  to="/me/circles/$membershipId/edit"
+                  params={{ membershipId: circle.membershipId }}
+                >
+                  <PencilIcon />
+                  {t("member.edit.button")}
+                </Link>
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}

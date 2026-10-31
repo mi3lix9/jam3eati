@@ -24,6 +24,7 @@ import { Route as ApiFilesSplatRouteImport } from './routes/api/files/$'
 import { Route as ManagerCirclesCircleIdRouteImport } from './routes/manager/circles/$circleId'
 import { Route as ManagerCirclesNewRouteImport } from './routes/manager/circles/new'
 import { Route as MeCirclesMembershipIdRouteImport } from './routes/me/circles/$membershipId'
+import { Route as MeCirclesMembershipIdEditRouteImport } from './routes/me/circles/$membershipId_.edit'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -100,6 +101,12 @@ const MeCirclesMembershipIdRoute = MeCirclesMembershipIdRouteImport.update({
   path: '/circles/$membershipId',
   getParentRoute: () => MeRouteRoute,
 } as any)
+const MeCirclesMembershipIdEditRoute =
+  MeCirclesMembershipIdEditRouteImport.update({
+    id: '/circles/$membershipId_/edit',
+    path: '/circles/$membershipId/edit',
+    getParentRoute: () => MeRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -117,6 +124,7 @@ export interface FileRoutesByFullPath {
   '/manager/circles/$circleId': typeof ManagerCirclesCircleIdRoute
   '/manager/circles/new': typeof ManagerCirclesNewRoute
   '/me/circles/$membershipId': typeof MeCirclesMembershipIdRoute
+  '/me/circles/$membershipId/edit': typeof MeCirclesMembershipIdEditRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -132,6 +140,7 @@ export interface FileRoutesByTo {
   '/manager/circles/$circleId': typeof ManagerCirclesCircleIdRoute
   '/manager/circles/new': typeof ManagerCirclesNewRoute
   '/me/circles/$membershipId': typeof MeCirclesMembershipIdRoute
+  '/me/circles/$membershipId/edit': typeof MeCirclesMembershipIdEditRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -150,6 +159,7 @@ export interface FileRoutesById {
   '/manager/circles/$circleId': typeof ManagerCirclesCircleIdRoute
   '/manager/circles/new': typeof ManagerCirclesNewRoute
   '/me/circles/$membershipId': typeof MeCirclesMembershipIdRoute
+  '/me/circles/$membershipId_/edit': typeof MeCirclesMembershipIdEditRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -169,6 +179,7 @@ export interface FileRouteTypes {
     | '/manager/circles/$circleId'
     | '/manager/circles/new'
     | '/me/circles/$membershipId'
+    | '/me/circles/$membershipId/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -184,6 +195,7 @@ export interface FileRouteTypes {
     | '/manager/circles/$circleId'
     | '/manager/circles/new'
     | '/me/circles/$membershipId'
+    | '/me/circles/$membershipId/edit'
   id:
     | '__root__'
     | '/'
@@ -201,6 +213,7 @@ export interface FileRouteTypes {
     | '/manager/circles/$circleId'
     | '/manager/circles/new'
     | '/me/circles/$membershipId'
+    | '/me/circles/$membershipId_/edit'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -320,6 +333,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MeCirclesMembershipIdRouteImport
       parentRoute: typeof MeRouteRoute
     }
+    '/me/circles/$membershipId_/edit': {
+      id: '/me/circles/$membershipId_/edit'
+      path: '/circles/$membershipId/edit'
+      fullPath: '/me/circles/$membershipId/edit'
+      preLoaderRoute: typeof MeCirclesMembershipIdEditRouteImport
+      parentRoute: typeof MeRouteRoute
+    }
   }
 }
 
@@ -347,12 +367,14 @@ interface MeRouteRouteChildren {
   MeAccountRoute: typeof MeAccountRoute
   MeIndexRoute: typeof MeIndexRoute
   MeCirclesMembershipIdRoute: typeof MeCirclesMembershipIdRoute
+  MeCirclesMembershipIdEditRoute: typeof MeCirclesMembershipIdEditRoute
 }
 
 const MeRouteRouteChildren: MeRouteRouteChildren = {
   MeAccountRoute: MeAccountRoute,
   MeIndexRoute: MeIndexRoute,
   MeCirclesMembershipIdRoute: MeCirclesMembershipIdRoute,
+  MeCirclesMembershipIdEditRoute: MeCirclesMembershipIdEditRoute,
 }
 
 const MeRouteRouteWithChildren =
