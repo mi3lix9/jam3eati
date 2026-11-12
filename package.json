@@ -11,6 +11,7 @@
     "db:migrate": "bun scripts/migrate.ts",
     "dev:docker": "docker compose -f docker-compose.dev.yml up",
     "deploy": "sh scripts/deploy.sh",
+    "deploy:services": "sh scripts/deploy-services.sh",
     "preview": "vite preview",
     "lint": "eslint",
     "format": "prettier --write \"**/*.{ts,tsx,js,jsx}\"",

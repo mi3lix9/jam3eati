@@ -56,12 +56,22 @@ The app's port is also bound to `127.0.0.1:${HOST_PORT}` (default 3000) for
 local debugging only.
 
 Production runs on the `services` VM (`miadmin@192.168.10.2`), checked out at
-`/opt/stacks/jam3eati` next to the other stacks.
-
-Update to a new version:
+`/opt/stacks/jam3eati` next to the other stacks. Deploy there over SSH from any
+checkout:
 
 ```bash
-git pull && bun run deploy
+bun run deploy:services   # push this commit to services as master, then deploy there
+```
+
+It refuses uncommitted changes and rejects a push that isn't a fast-forward of
+the server's `master`. `DEPLOY_SSH` and `DEPLOY_DIR` override the target. Don't
+run `bun run deploy` on another machine: a second copy would fight the services
+VM's DockFlare for the domain.
+
+On the server itself (after committing there), deploy with:
+
+```bash
+bun run deploy
 ```
 
 Logs: `docker compose logs -f app`. (`.env` sets `COMPOSE_FILE`, so plain
@@ -124,7 +134,8 @@ bun run dev:docker     # http://localhost:3001 (DEV_PORT to change)
 | --------------------- | ------------------------------------------------------------------- |
 | `bun run dev`         | Vite dev server on port 3000                                        |
 | `bun run dev:docker`  | Same, in Docker (`docker-compose.dev.yml`) on port 3001             |
-| `bun run deploy`      | Build and restart production from committed code                    |
+| `bun run deploy`      | Build and restart production from committed code, on this machine   |
+| `bun run deploy:services` | Push this commit to the services VM and deploy there over SSH   |
 | `bun run build`       | Production build to `dist/` (client, server, bundled migrations)    |
 | `bun run start`       | Serve the production build on `PORT` (default 3000)                 |
 | `bun run db:generate` | Generate a migration in `drizzle/` after editing `src/db/schema.ts` |
