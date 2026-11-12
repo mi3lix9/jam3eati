@@ -48,12 +48,15 @@ routes `https://<APP_HOSTNAME>` to the app.
 
 For devices on the local network, the app also carries labels for a
 [Traefik](https://traefik.io/traefik/) instance on the same machine (Docker
-network `traefik-net`) serving the same hostname. Point the hostname at that
-machine in local DNS. If you don't run Traefik, create the network anyway
-(`docker network create traefik-net`) or drop it from
-`docker-compose.prod.yml`.
+network `traefik`) serving the same hostname over TLS. Point the hostname at
+that machine in local DNS. If you don't run Traefik, create the network anyway
+(`docker network create traefik`) or drop it from `docker-compose.prod.yml`.
 
-The app's port is also bound to `127.0.0.1:3000` for local debugging only.
+The app's port is also bound to `127.0.0.1:${HOST_PORT}` (default 3000) for
+local debugging only.
+
+Production runs on the `services` VM (`miadmin@192.168.10.2`), checked out at
+`/opt/stacks/jam3eati` next to the other stacks.
 
 Update to a new version:
 
