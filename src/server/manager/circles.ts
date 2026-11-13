@@ -786,3 +786,68 @@ export const removeShare = createServerFn({ method: "POST" })
     if (siblings.length <= 1) throw new Error("last_share")
     await db.delete(share).where(eq(share.id, target.id))
   })
+
+/** A pending registration as the manager reviews it (Telegram bot). */
+export interface PendingRegistration {
+  membershipId: string
+  circleId: string
+  circleName: string
+  memberName: string
+  phone: string | null
+  status: MembershipStatus
+  slotCount: number
+  /** slotCount * baseAmount */
+  monthlyDue: number
+}
+
+const registrationWith = {
+  user: { columns: { name: true, username: true, displayUsername: true } },
+  circle: { columns: { id: true, name: true, baseAmount: true } },
+  shares: { columns: { id: true } },
+} as const
+
+function toPendingRegistration(m: {
+  id: string
+  status: MembershipStatus
+  user: {
+    name: string
+    username: string | null
+    displayUsername: string | null
+  }
+  circle: { id: string; name: string; baseAmount: number }
+  shares: Array<{ id: string }>
+}): PendingRegistration {
+  return {
+    membershipId: m.id,
+    circleId: m.circle.id,
+    circleName: m.circle.name,
+    memberName: m.user.name,
+    phone: m.user.displayUsername ?? m.user.username,
+    status: m.status,
+    slotCount: m.shares.length,
+    monthlyDue: m.shares.length * m.circle.baseAmount,
+  }
+}
+
+/** One registration for review; null if it does not exist. */
+export async function loadRegistrationReview(
+  membershipId: string
+): Promise<PendingRegistration | null> {
+  const row = await db.query.membership.findFirst({
+    where: eq(membership.id, membershipId),
+    with: registrationWith,
+  })
+  return row ? toPendingRegistration(row) : null
+}
+
+/** Every pending registration across circles, oldest first. */
+export async function loadPendingRegistrations(): Promise<
+  PendingRegistration[]
+> {
+  const rows = await db.query.membership.findMany({
+    where: eq(membership.status, "pending"),
+    orderBy: [membership.createdAt],
+    with: registrationWith,
+  })
+  return rows.map(toPendingRegistration)
+}

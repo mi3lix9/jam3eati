@@ -1,0 +1,197 @@
+/**
+ * Notification texts (Arabic and English). Plain text only: Telegram and
+ * WhatsApp get the same string, so no Markdown/HTML. Pure; the dispatcher
+ * loads the data and picks the locale.
+ */
+import type { NotificationLocale } from "@/db/schema"
+import { COLLECTION_CLOSES_DAY } from "@/server/domain"
+import type { NotificationEventType } from "./events"
+
+export interface MessageData {
+  circleName: string
+  memberName: string
+  /** Member's phone (their username), when it is one. */
+  memberPhone: string | null
+  /** SAR: the payment/payout amount, or what is still due for reminders. */
+  amount: number | null
+  /** Calendar months ("YYYY-MM") an approved payment covers. */
+  months: string[]
+  /** Whole months a submitted payment covers, when its amount divides evenly. */
+  monthsCount: number | null
+  /** Calendar month ("YYYY-MM") a reminder or payout is about. */
+  month: string | null
+  /** Review note (rejections). */
+  note: string | null
+  /** Page in the web app, or null when BETTER_AUTH_URL is not set. */
+  link: string | null
+}
+
+function sar(locale: NotificationLocale, n: number | null): string {
+  const value = new Intl.NumberFormat("en-US").format(n ?? 0)
+  return locale === "ar" ? `${value} ر.س` : `SAR ${value}`
+}
+
+function withLink(
+  locale: NotificationLocale,
+  lines: Array<string | null>,
+  link: string | null,
+  linkLabel: { ar: string; en: string }
+): string {
+  const body = lines.filter((l): l is string => l !== null)
+  if (link) body.push(`${linkLabel[locale]}: ${link}`)
+  return body.join("\n")
+}
+
+const OPEN = { ar: "فتح التطبيق", en: "Open the app" }
+const REVIEW = { ar: "للمراجعة", en: "Review" }
+
+type Renderer = (locale: NotificationLocale, d: MessageData) => string
+
+const renderers: Record<NotificationEventType, Renderer> = {
+  registration_submitted: (l, d) =>
+    withLink(
+      l,
+      [
+        l === "ar"
+          ? `طلب تسجيل جديد في «${d.circleName}»`
+          : `New registration in "${d.circleName}"`,
+        d.memberPhone ? `${d.memberName} (${d.memberPhone})` : d.memberName,
+      ],
+      d.link,
+      REVIEW
+    ),
+  registration_approved: (l, d) =>
+    withLink(
+      l,
+      [
+        l === "ar"
+          ? `تمت الموافقة على تسجيلك في «${d.circleName}» ✅`
+          : `Your registration in "${d.circleName}" was approved ✅`,
+      ],
+      d.link,
+      OPEN
+    ),
+  registration_rejected: (l, d) =>
+    withLink(
+      l,
+      [
+        l === "ar"
+          ? `تم رفض طلب تسجيلك في «${d.circleName}».`
+          : `Your registration in "${d.circleName}" was declined.`,
+        d.note ? (l === "ar" ? `السبب: ${d.note}` : `Reason: ${d.note}`) : null,
+      ],
+      d.link,
+      OPEN
+    ),
+  payment_submitted: (l, d) =>
+    withLink(
+      l,
+      [
+        l === "ar"
+          ? `دفعة جديدة بانتظار المراجعة في «${d.circleName}»`
+          : `New payment to review in "${d.circleName}"`,
+        l === "ar"
+          ? `${d.memberName}: ${sar(l, d.amount)}${d.monthsCount ? ` (${d.monthsCount} شهر)` : ""}`
+          : `${d.memberName}: ${sar(l, d.amount)}${d.monthsCount ? ` (${d.monthsCount} month${d.monthsCount === 1 ? "" : "s"})` : ""}`,
+      ],
+      d.link,
+      REVIEW
+    ),
+  payment_approved: (l, d) =>
+    withLink(
+      l,
+      [
+        l === "ar"
+          ? `تم قبول دفعتك ${sar(l, d.amount)} في «${d.circleName}» ✅`
+          : `Your ${sar(l, d.amount)} payment in "${d.circleName}" was approved ✅`,
+        d.months.length > 0
+          ? l === "ar"
+            ? `الأشهر المغطاة: ${d.months.join("، ")}`
+            : `Months covered: ${d.months.join(", ")}`
+          : null,
+      ],
+      d.link,
+      OPEN
+    ),
+  payment_rejected: (l, d) =>
+    withLink(
+      l,
+      [
+        l === "ar"
+          ? `تم رفض دفعتك ${sar(l, d.amount)} في «${d.circleName}».`
+          : `Your ${sar(l, d.amount)} payment in "${d.circleName}" was declined.`,
+        d.note ? (l === "ar" ? `السبب: ${d.note}` : `Reason: ${d.note}`) : null,
+        l === "ar"
+          ? "يمكنك إرسال إيصال جديد."
+          : "You can submit a new receipt.",
+      ],
+      d.link,
+      OPEN
+    ),
+  payout_sent: (l, d) =>
+    withLink(
+      l,
+      [
+        l === "ar"
+          ? `تم تحويل مبلغ الاستلام ${sar(l, d.amount)} من «${d.circleName}» 🎉`
+          : `Your ${sar(l, d.amount)} payout from "${d.circleName}" was sent 🎉`,
+        d.month
+          ? l === "ar"
+            ? `شهر الاستلام: ${d.month}`
+            : `Payout month: ${d.month}`
+          : null,
+      ],
+      d.link,
+      OPEN
+    ),
+  reminder_window_open: (l, d) =>
+    withLink(
+      l,
+      [
+        l === "ar"
+          ? `فتح باب دفع شهر ${d.month} في «${d.circleName}»`
+          : `Payment for ${d.month} in "${d.circleName}" is now open`,
+        l === "ar"
+          ? `المستحق: ${sar(l, d.amount)} (حتى يوم ${COLLECTION_CLOSES_DAY})`
+          : `Due: ${sar(l, d.amount)} (until the ${COLLECTION_CLOSES_DAY}th)`,
+      ],
+      d.link,
+      OPEN
+    ),
+  reminder_window_closing: (l, d) =>
+    withLink(
+      l,
+      [
+        l === "ar"
+          ? `تذكير: ينتهي باب دفع شهر ${d.month} في «${d.circleName}» قريبًا ⏰`
+          : `Reminder: payment for ${d.month} in "${d.circleName}" closes soon ⏰`,
+        l === "ar"
+          ? `المستحق: ${sar(l, d.amount)} (آخر يوم: ${COLLECTION_CLOSES_DAY})`
+          : `Due: ${sar(l, d.amount)} (last day: the ${COLLECTION_CLOSES_DAY}th)`,
+      ],
+      d.link,
+      OPEN
+    ),
+  reminder_overdue: (l, d) =>
+    withLink(
+      l,
+      [
+        l === "ar"
+          ? `دفعة شهر ${d.month} في «${d.circleName}» متأخرة`
+          : `Your payment for ${d.month} in "${d.circleName}" is overdue`,
+        l === "ar"
+          ? `المتبقي: ${sar(l, d.amount)}. يرجى السداد في أقرب وقت.`
+          : `Remaining: ${sar(l, d.amount)}. Please pay as soon as you can.`,
+      ],
+      d.link,
+      OPEN
+    ),
+}
+
+export function renderMessage(
+  type: NotificationEventType,
+  locale: NotificationLocale,
+  data: MessageData
+): string {
+  return renderers[type](locale, data)
+}

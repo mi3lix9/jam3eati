@@ -76,6 +76,35 @@ const ar = {
   "member.account.success": "تم تغيير كلمة المرور",
   "member.account.failed":
     "تعذّر تغيير كلمة المرور، تأكد من كلمة المرور الحالية",
+  "member.notify.title": "الإشعارات",
+  "member.notify.description":
+    "تذكيرات الأقساط وتحديثات طلباتك ودفعاتك تصلك على تيليجرام أو واتساب.",
+  "member.notify.telegram": "تيليجرام",
+  "member.notify.telegramLinkedAs": "مرتبط بالحساب",
+  "member.notify.telegramLinked": "مرتبط",
+  "member.notify.telegramLinkedSince": "منذ {date}",
+  "member.notify.telegramNotLinked": "غير مرتبط بعد",
+  "member.notify.telegramUnavailable": "إشعارات تيليجرام غير متاحة حاليًا.",
+  "member.notify.connect": "ربط تيليجرام",
+  "member.notify.connectHint":
+    "سيفتح تيليجرام، اضغط «ابدأ» (Start) في المحادثة ليرتبط حسابك. أو افتح البوت وشارك رقم جوالك.",
+  "member.notify.openTelegram": "فتح تيليجرام",
+  "member.notify.connected": "ربطت الحساب، حدّث",
+  "member.notify.stillNotLinked":
+    "لم يرتبط الحساب بعد. اضغط «ابدأ» في محادثة البوت ثم حاول مرة أخرى.",
+  "member.notify.linkedToast": "تم ربط تيليجرام",
+  "member.notify.unlink": "إلغاء الربط",
+  "member.notify.unlinkTitle": "إلغاء ربط تيليجرام؟",
+  "member.notify.unlinkDescription":
+    "لن تصلك الإشعارات على تيليجرام، ولن تتمكن من الدخول من داخل تيليجرام حتى تربطه من جديد.",
+  "member.notify.unlinked": "تم إلغاء ربط تيليجرام",
+  "member.notify.telegramSwitch": "إشعارات تيليجرام",
+  "member.notify.telegramSwitchHint": "اربط تيليجرام أولًا لتصلك الإشعارات.",
+  "member.notify.whatsappSwitch": "إشعارات واتساب",
+  "member.notify.whatsappHint": "تُرسل إلى رقمك",
+  "member.notify.whatsappUnavailable": "إشعارات واتساب غير متاحة حاليًا.",
+  "member.notify.language": "لغة الإشعارات",
+  "member.notify.saved": "تم حفظ إعدادات الإشعارات",
   "member.edit.button": "تعديل حصصي",
   "member.edit.title": "تعديل حصصي",
   "member.edit.description":
@@ -182,6 +211,38 @@ const en: Record<keyof typeof ar, string> = {
   "member.account.success": "Password changed",
   "member.account.failed":
     "Couldn't change the password. Check your current password.",
+  "member.notify.title": "Notifications",
+  "member.notify.description":
+    "Payment reminders and updates on your requests and payments, on Telegram or WhatsApp.",
+  "member.notify.telegram": "Telegram",
+  "member.notify.telegramLinkedAs": "Linked as",
+  "member.notify.telegramLinked": "Linked",
+  "member.notify.telegramLinkedSince": "since {date}",
+  "member.notify.telegramNotLinked": "Not linked yet",
+  "member.notify.telegramUnavailable":
+    "Telegram notifications aren't available right now.",
+  "member.notify.connect": "Connect Telegram",
+  "member.notify.connectHint":
+    "Telegram opens; press Start in the chat to link your account. Or open the bot and share your phone number.",
+  "member.notify.openTelegram": "Open Telegram",
+  "member.notify.connected": "I've connected, refresh",
+  "member.notify.stillNotLinked":
+    "Not linked yet. Press Start in the bot chat, then try again.",
+  "member.notify.linkedToast": "Telegram linked",
+  "member.notify.unlink": "Unlink",
+  "member.notify.unlinkTitle": "Unlink Telegram?",
+  "member.notify.unlinkDescription":
+    "You won't get notifications on Telegram or be able to sign in from inside Telegram until you link it again.",
+  "member.notify.unlinked": "Telegram unlinked",
+  "member.notify.telegramSwitch": "Telegram notifications",
+  "member.notify.telegramSwitchHint":
+    "Link Telegram first to get notifications there.",
+  "member.notify.whatsappSwitch": "WhatsApp notifications",
+  "member.notify.whatsappHint": "Sent to your number",
+  "member.notify.whatsappUnavailable":
+    "WhatsApp notifications aren't available right now.",
+  "member.notify.language": "Notification language",
+  "member.notify.saved": "Notification settings saved",
   "member.edit.button": "Edit my slots",
   "member.edit.title": "Edit my slots",
   "member.edit.description":

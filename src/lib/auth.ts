@@ -5,6 +5,7 @@ import { tanstackStartCookies } from "better-auth/tanstack-start"
 
 import { db } from "@/db"
 import * as schema from "@/db/schema"
+import { telegramMiniApp } from "@/lib/telegram-auth"
 
 /**
  * Roles: "admin" = manager (owner of the circles), "user" = member.
@@ -32,6 +33,8 @@ export const auth = betterAuth({
       maxUsernameLength: 32,
     }),
     admin({ defaultRole: "user", adminRoles: ["admin"] }),
+    // Sign-in from the Telegram Mini App for accounts linked to Telegram.
+    telegramMiniApp(),
     tanstackStartCookies(),
   ],
 })

@@ -4,6 +4,7 @@ import { ShareIcon, XIcon } from "lucide-react"
 import { BrandMark } from "@/components/brand"
 import { Button } from "@/components/ui/button"
 import { useT } from "@/i18n"
+import { isTelegramMiniApp } from "@/lib/telegram-web-app"
 
 /** Chrome/Edge/Android event; not in the DOM typings yet. */
 interface BeforeInstallPromptEvent extends Event {
@@ -55,7 +56,8 @@ export function InstallBanner() {
   )
 
   useEffect(() => {
-    if (isStandalone() || recentlyDismissed()) return
+    // Installing makes no sense inside Telegram's Mini App webview.
+    if (isStandalone() || recentlyDismissed() || isTelegramMiniApp()) return
     if (isIos()) {
       setMode("ios")
       return

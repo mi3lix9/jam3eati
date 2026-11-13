@@ -94,6 +94,28 @@ const ar = {
   "error.no_shares": "لا توجد حصص",
   "error.invalid_file": "الملف غير مدعوم أو أكبر من 10 ميجابايت",
   "error.invalid_input": "البيانات المدخلة غير صحيحة",
+  "error.telegram_disabled": "تيليجرام غير مفعّل على هذا الخادم",
+  "error.whatsapp_disabled": "واتساب غير مفعّل على هذا الخادم",
+  "error.whatsapp_failed": "تعذّر الإرسال عبر واتساب، تحقق من جلسة OpenWA",
+  "error.telegram_unavailable": "تعذّر الاتصال بتيليجرام، حاول لاحقًا",
+  "error.telegram_not_linked": "حساب تيليجرام هذا غير مرتبط بأي حساب",
+  "error.invalid_init_data": "انتهت صلاحية بيانات تيليجرام، أعد فتح التطبيق",
+  "error.banned": "هذا الحساب موقوف",
+  "tg.signingIn": "جارٍ تسجيل الدخول…",
+  "tg.notInTelegram.title": "افتح الصفحة من تيليجرام",
+  "tg.notInTelegram.description":
+    "هذه الصفحة تعمل داخل بوت جمعيتي على تيليجرام. يمكنك تسجيل الدخول برقم جوالك وكلمة المرور بدلًا من ذلك.",
+  "tg.notLinked.title": "حساب تيليجرام غير مرتبط",
+  "tg.notLinked.description":
+    "اربط حسابك أولًا بإحدى طريقتين: في محادثة البوت اضغط «مشاركة رقم الجوال» (برقم حسابك نفسه)، أو سجّل الدخول بكلمة المرور ثم اضغط «ربط تيليجرام» في صفحة حسابك.",
+  "tg.backToChat": "العودة للمحادثة",
+  "tg.signInWithPassword": "الدخول بكلمة المرور",
+  "tg.error.title": "تعذّر تسجيل الدخول",
+  "tg.retry": "إعادة المحاولة",
+  "tg.noSession.title": "تعذّر حفظ الجلسة هنا",
+  "tg.noSession.description":
+    "نسخة تيليجرام هذه لا تسمح بحفظ الدخول داخل التطبيق المصغّر. افتح جمعيتي في المتصفح.",
+  "tg.openInBrowser": "فتح في المتصفح",
 } as const
 
 const en: Record<keyof typeof ar, string> = {
@@ -195,6 +217,30 @@ const en: Record<keyof typeof ar, string> = {
   "error.no_shares": "No slots",
   "error.invalid_file": "Unsupported file or larger than 10 MB",
   "error.invalid_input": "Invalid input",
+  "error.telegram_disabled": "Telegram isn't set up on this server",
+  "error.whatsapp_disabled": "WhatsApp isn't set up on this server",
+  "error.whatsapp_failed":
+    "Couldn't send via WhatsApp, check the OpenWA session",
+  "error.telegram_unavailable": "Couldn't reach Telegram, try again later",
+  "error.telegram_not_linked":
+    "This Telegram account isn't linked to any account",
+  "error.invalid_init_data": "Telegram data expired, reopen the app",
+  "error.banned": "This account is disabled",
+  "tg.signingIn": "Signing you in…",
+  "tg.notInTelegram.title": "Open this page from Telegram",
+  "tg.notInTelegram.description":
+    "This page works inside the Jam3eati Telegram bot. You can sign in with your phone number and password instead.",
+  "tg.notLinked.title": "Telegram account not linked",
+  "tg.notLinked.description":
+    "Link your account first, either way: in the bot chat tap “Share phone number” (the same number as your account), or sign in with your password and tap “Connect Telegram” on your account page.",
+  "tg.backToChat": "Back to chat",
+  "tg.signInWithPassword": "Sign in with password",
+  "tg.error.title": "Couldn't sign you in",
+  "tg.retry": "Try again",
+  "tg.noSession.title": "Can't keep you signed in here",
+  "tg.noSession.description":
+    "This Telegram version doesn't let the mini app keep you signed in. Open Jam3eati in your browser.",
+  "tg.openInBrowser": "Open in browser",
 }
 
 export const common = { ar, en }

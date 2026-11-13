@@ -13,6 +13,8 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ManagerRouteRouteImport } from './routes/manager/route'
 import { Route as MeRouteRouteImport } from './routes/me/route'
+import { Route as TgRouteImport } from './routes/tg'
+import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as JInviteCodeRouteImport } from './routes/j/$inviteCode'
 import { Route as ManagerIndexRouteImport } from './routes/manager/index'
 import { Route as ManagerMembersRouteImport } from './routes/manager/members'
@@ -44,6 +46,16 @@ const ManagerRouteRoute = ManagerRouteRouteImport.update({
 const MeRouteRoute = MeRouteRouteImport.update({
   id: '/me',
   path: '/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TgRoute = TgRouteImport.update({
+  id: '/tg',
+  path: '/tg',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const JInviteCodeRoute = JInviteCodeRouteImport.update({
@@ -113,6 +125,8 @@ export interface FileRoutesByFullPath {
   '/manager': typeof ManagerRouteRouteWithChildren
   '/me': typeof MeRouteRouteWithChildren
   '/login': typeof LoginRoute
+  '/tg': typeof TgRoute
+  '/api/health': typeof ApiHealthRoute
   '/j/$inviteCode': typeof JInviteCodeRoute
   '/manager/members': typeof ManagerMembersRoute
   '/manager/payments': typeof ManagerPaymentsRoute
@@ -129,6 +143,8 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/tg': typeof TgRoute
+  '/api/health': typeof ApiHealthRoute
   '/j/$inviteCode': typeof JInviteCodeRoute
   '/manager/members': typeof ManagerMembersRoute
   '/manager/payments': typeof ManagerPaymentsRoute
@@ -148,6 +164,8 @@ export interface FileRoutesById {
   '/manager': typeof ManagerRouteRouteWithChildren
   '/me': typeof MeRouteRouteWithChildren
   '/login': typeof LoginRoute
+  '/tg': typeof TgRoute
+  '/api/health': typeof ApiHealthRoute
   '/j/$inviteCode': typeof JInviteCodeRoute
   '/manager/members': typeof ManagerMembersRoute
   '/manager/payments': typeof ManagerPaymentsRoute
@@ -168,6 +186,8 @@ export interface FileRouteTypes {
     | '/manager'
     | '/me'
     | '/login'
+    | '/tg'
+    | '/api/health'
     | '/j/$inviteCode'
     | '/manager/members'
     | '/manager/payments'
@@ -184,6 +204,8 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
+    | '/tg'
+    | '/api/health'
     | '/j/$inviteCode'
     | '/manager/members'
     | '/manager/payments'
@@ -202,6 +224,8 @@ export interface FileRouteTypes {
     | '/manager'
     | '/me'
     | '/login'
+    | '/tg'
+    | '/api/health'
     | '/j/$inviteCode'
     | '/manager/members'
     | '/manager/payments'
@@ -221,6 +245,8 @@ export interface RootRouteChildren {
   ManagerRouteRoute: typeof ManagerRouteRouteWithChildren
   MeRouteRoute: typeof MeRouteRouteWithChildren
   LoginRoute: typeof LoginRoute
+  TgRoute: typeof TgRoute
+  ApiHealthRoute: typeof ApiHealthRoute
   JInviteCodeRoute: typeof JInviteCodeRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiFilesSplatRoute: typeof ApiFilesSplatRoute
@@ -254,6 +280,20 @@ declare module '@tanstack/react-router' {
       path: '/me'
       fullPath: '/me'
       preLoaderRoute: typeof MeRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tg': {
+      id: '/tg'
+      path: '/tg'
+      fullPath: '/tg'
+      preLoaderRoute: typeof TgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/j/$inviteCode': {
@@ -385,6 +425,8 @@ const rootRouteChildren: RootRouteChildren = {
   ManagerRouteRoute: ManagerRouteRouteWithChildren,
   MeRouteRoute: MeRouteRouteWithChildren,
   LoginRoute: LoginRoute,
+  TgRoute: TgRoute,
+  ApiHealthRoute: ApiHealthRoute,
   JInviteCodeRoute: JInviteCodeRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiFilesSplatRoute: ApiFilesSplatRoute,

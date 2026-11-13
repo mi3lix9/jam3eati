@@ -1,0 +1,77 @@
+import { describe, expect, test } from "bun:test"
+
+import { dueReminders } from "./reminders"
+
+// Circle starts 2026-03: month 1 is collected 27 Feb → 5 Mar. Times are Riyadh noon.
+const at = (iso: string) => new Date(`${iso}T12:00:00+03:00`)
+const base = {
+  startMonth: "2026-03",
+  durationMonths: 6,
+  monthlyDue: 500,
+  allocations: [] as Array<{ month: number; amount: number }>,
+  pendingAmounts: [] as number[],
+}
+const run = (iso: string, over: Partial<typeof base> = {}) =>
+  dueReminders({ ...base, ...over, now: at(iso) })
+
+describe("dueReminders", () => {
+  test("nothing on the 26th (window not open yet) except the previous overdue", () => {
+    // 26 Feb: collection month is 0 (before the first window)
+    expect(run("2026-02-26")).toEqual([])
+    // 26 Apr: month 2 window (27 Mar–5 Apr) closed -> overdue for month 2
+    expect(run("2026-04-26")).toEqual([{ kind: "overdue", month: 2 }])
+  })
+
+  test("window opens on the 27th", () => {
+    expect(run("2026-02-27")).toEqual([{ kind: "window_open", month: 1 }])
+    expect(run("2026-03-01")).toEqual([{ kind: "window_open", month: 1 }])
+    expect(run("2026-03-02")).toEqual([{ kind: "window_open", month: 1 }])
+  })
+
+  test("closing soon from the 3rd through the 5th", () => {
+    for (const d of ["2026-03-03", "2026-03-04", "2026-03-05"]) {
+      expect(run(d)).toEqual([{ kind: "window_closing", month: 1 }])
+    }
+  })
+
+  test("overdue from the 6th", () => {
+    expect(run("2026-03-06")).toEqual([{ kind: "overdue", month: 1 }])
+  })
+
+  test("fully paid month: no reminders", () => {
+    const allocations = [{ month: 1, amount: 500 }]
+    for (const d of ["2026-02-27", "2026-03-04", "2026-03-06"]) {
+      expect(run(d, { allocations })).toEqual([])
+    }
+  })
+
+  test("partially paid month still reminds", () => {
+    expect(
+      run("2026-03-04", { allocations: [{ month: 1, amount: 200 }] })
+    ).toEqual([{ kind: "window_closing", month: 1 }])
+  })
+
+  test("pending payment covering the month suppresses reminders", () => {
+    expect(run("2026-03-04", { pendingAmounts: [500] })).toEqual([])
+    expect(run("2026-03-06", { pendingAmounts: [500] })).toEqual([])
+  })
+
+  test("pending payment is applied to the earliest unpaid month first", () => {
+    // Month 1 paid; pending 500 covers month 2, so month 2's window is quiet.
+    expect(
+      run("2026-03-28", {
+        allocations: [{ month: 1, amount: 500 }],
+        pendingAmounts: [500],
+      })
+    ).toEqual([])
+    // Pending 500 goes to unpaid month 1, leaving month 2 unpaid.
+    expect(run("2026-03-28", { pendingAmounts: [500] })).toEqual([
+      { kind: "window_open", month: 2 },
+    ])
+  })
+
+  test("outside the circle's months or without shares: nothing", () => {
+    expect(run("2026-09-28")).toEqual([]) // month 7 > duration 6
+    expect(run("2026-03-04", { monthlyDue: 0 })).toEqual([])
+  })
+})

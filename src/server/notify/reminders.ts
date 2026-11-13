@@ -1,8 +1,162 @@
 /**
- * STUB — implemented by the notifications slice. Runs in the worker process
- * (scripts/worker.ts): periodically emits reminder_* events for the 27th–5th
- * collection window, deduplicated through the reminder_log table.
+ * Scheduled payment reminders. Runs in the worker process (scripts/worker.ts):
+ * every 15 minutes it checks each approved membership of an active circle and
+ * emits at most one reminder_* event for the circle month being collected,
+ * deduplicated through the reminder_log table (one row per membership, month
+ * and kind), so restarts and overlapping ticks never send twice.
+ *
+ * Rules, on the Riyadh calendar (window = 27th → 5th, see domain.ts):
+ * - window_open:    27th–2nd, month not fully covered
+ * - window_closing: 3rd–5th, month not fully covered
+ * - overdue:        6th–26th, for the month whose window just closed
+ * "Covered" counts approved allocations plus pending payments (already paid,
+ * awaiting review). Only the current collection month is ever considered, so
+ * the first deploy does not replay old reminders.
  */
+import { db } from "@/db"
+import { reminderLog } from "@/db/schema"
+import {
+  COLLECTION_CLOSES_DAY,
+  COLLECTION_OPENS_DAY,
+  allocatePayment,
+  collectionAt,
+  paidByMonth,
+} from "@/server/domain"
+
+import { notify } from "./index"
+import type { NotificationEvent } from "./events"
+
+const TICK_MS = 15 * 60_000
+const FIRST_TICK_MS = 10_000
+const RIYADH_OFFSET_MS = 3 * 60 * 60 * 1000
+/** The "closing soon" reminder starts this many days before the last day. */
+const CLOSING_DAYS_BEFORE = 2
+
+export type ReminderKind = "window_open" | "window_closing" | "overdue"
+
+export interface DueReminder {
+  kind: ReminderKind
+  /** Circle month (1-based). */
+  month: number
+}
+
+/**
+ * Which reminder (if any) is due for one membership at `now`. Pure.
+ * `pendingAmounts` = amounts of submitted, not yet reviewed payments.
+ */
+export function dueReminders(input: {
+  now: Date
+  startMonth: string
+  durationMonths: number
+  monthlyDue: number
+  allocations: Array<{ month: number; amount: number }>
+  pendingAmounts: number[]
+}): DueReminder[] {
+  const { now, startMonth, durationMonths, monthlyDue } = input
+  if (monthlyDue <= 0) return []
+  const collection = collectionAt(startMonth, now)
+  const month = collection.month
+  if (month < 1 || month > durationMonths) return []
+
+  // Dry-run pending payments on top of approved ones, like the member page.
+  const projected = input.allocations.map((a) => ({ ...a }))
+  for (const amount of input.pendingAmounts) {
+    try {
+      projected.push(
+        ...allocatePayment({
+          amount,
+          monthlyDue,
+          durationMonths,
+          existing: projected,
+        })
+      )
+    } catch {
+      // Unallocatable amount: ignore it rather than suppress reminders.
+    }
+  }
+  if (paidByMonth(projected, durationMonths)[month - 1] >= monthlyDue) return []
+
+  const day = new Date(now.getTime() + RIYADH_OFFSET_MS).getUTCDate()
+  const closingFrom = COLLECTION_CLOSES_DAY - CLOSING_DAYS_BEFORE
+  if (!collection.open) return [{ kind: "overdue", month }]
+  if (day >= COLLECTION_OPENS_DAY || day < closingFrom) {
+    return [{ kind: "window_open", month }]
+  }
+  return [{ kind: "window_closing", month }]
+}
+
+function toEvent(
+  kind: ReminderKind,
+  membershipId: string,
+  month: number
+): NotificationEvent {
+  return {
+    type: `reminder_${kind}` as const,
+    membershipId,
+    month,
+  }
+}
+
+async function tick(now: Date): Promise<void> {
+  const memberships = await db.query.membership.findMany({
+    where: (t, { eq }) => eq(t.status, "approved"),
+    with: {
+      circle: true,
+      user: true,
+      shares: true,
+      allocations: true,
+      payments: true,
+    },
+  })
+  for (const m of memberships) {
+    if (m.circle.status !== "active" || m.user.banned === true) continue
+    try {
+      const due = dueReminders({
+        now,
+        startMonth: m.circle.startMonth,
+        durationMonths: m.circle.durationMonths,
+        monthlyDue: m.shares.length * m.circle.baseAmount,
+        allocations: m.allocations,
+        pendingAmounts: m.payments
+          .filter((p) => p.status === "pending")
+          .map((p) => p.amount),
+      })
+      for (const { kind, month } of due) {
+        const inserted = await db
+          .insert(reminderLog)
+          .values({ membershipId: m.id, month, kind })
+          .onConflictDoNothing()
+          .returning({ id: reminderLog.id })
+        if (inserted.length > 0) notify(toEvent(kind, m.id, month))
+      }
+    } catch (error) {
+      console.error(`reminders: membership ${m.id} failed`, error)
+    }
+  }
+}
+
+/** Resolves after `ms`, or as soon as `signal` aborts. */
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve()
+    const done = () => {
+      clearTimeout(timer)
+      signal.removeEventListener("abort", done)
+      resolve()
+    }
+    const timer = setTimeout(done, ms)
+    signal.addEventListener("abort", done)
+  })
+}
+
 export async function startReminders(signal: AbortSignal): Promise<void> {
-  await Promise.resolve(signal)
+  await sleep(FIRST_TICK_MS, signal)
+  while (!signal.aborted) {
+    try {
+      await tick(new Date())
+    } catch (error) {
+      console.error("reminders: tick failed", error)
+    }
+    await sleep(TICK_MS, signal)
+  }
 }

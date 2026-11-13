@@ -2,6 +2,8 @@ import { useState } from "react"
 import { createFileRoute, useHydrated } from "@tanstack/react-router"
 import { toast } from "sonner"
 
+import { IntegrationsStatus } from "@/components/integrations-status"
+import { NotificationSettings } from "@/components/notification-settings"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -14,15 +16,20 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
 import { authClient } from "@/lib/auth-client"
+import { getMyNotificationSettings } from "@/server/account/notifications"
 
 /** Matches emailAndPassword.minPasswordLength in src/lib/auth.ts. */
 const MIN_PASSWORD_LENGTH = 6
 
-export const Route = createFileRoute("/me/account")({ component: AccountPage })
+export const Route = createFileRoute("/me/account")({
+  loader: () => getMyNotificationSettings(),
+  component: AccountPage,
+})
 
 function AccountPage() {
   const t = useT()
   const { user } = Route.useRouteContext()
+  const notificationSettings = Route.useLoaderData()
   const [error, setError] = useState<
     | "member.account.mismatch"
     | "member.account.tooShort"
@@ -87,6 +94,12 @@ function AccountPage() {
           </dl>
         </CardContent>
       </Card>
+      <NotificationSettings settings={notificationSettings} />
+      {user.role === "admin" && (
+        <IntegrationsStatus
+          telegramLinked={notificationSettings.telegram.linked}
+        />
+      )}
       <Card>
         <CardHeader>
           <CardTitle>{t("member.account.changePassword")}</CardTitle>

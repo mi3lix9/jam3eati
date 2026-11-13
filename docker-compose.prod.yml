@@ -59,6 +59,9 @@ services:
     environment:
       BETTER_AUTH_URL: https://${APP_HOSTNAME:?set APP_HOSTNAME in .env}
     entrypoint: ["bun", "dist/worker.js"]
+    # The image's HEALTHCHECK probes the web server; the worker has none.
+    healthcheck:
+      disable: true
     volumes:
       - jam3eati-data:/app/data
     networks:

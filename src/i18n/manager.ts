@@ -291,6 +291,26 @@ const ar = {
   "error.month_passed": "لا يمكن التغيير في شهر مضى",
   "error.payouts_pending": "لم تُصرف جميع الحصص بعد",
   "error.not_pending": "تمت مراجعة هذه الدفعة مسبقًا",
+  "manager.integrations.title": "التكاملات",
+  "manager.integrations.description":
+    "حالة واتساب (OpenWA) وبوت تيليجرام، مع رسالة تجريبية إلى رقمك أو محادثتك.",
+  "manager.integrations.whatsapp": "واتساب",
+  "manager.integrations.telegram": "تيليجرام",
+  "manager.integrations.connected": "متصل",
+  "manager.integrations.notConfigured": "غير مُعدّ",
+  "manager.integrations.unreachable": "لا يستجيب",
+  "manager.integrations.sessionNotReady": "الجلسة غير جاهزة",
+  "manager.integrations.sendsFrom": "يرسل من",
+  "manager.integrations.whatsappHelp":
+    "اضبط OPENWA_URL و OPENWA_API_KEY و OPENWA_SESSION_ID في ‎.env لتفعيله.",
+  "manager.integrations.telegramHelp":
+    "اضبط TELEGRAM_BOT_TOKEN في ‎.env لتفعيل البوت.",
+  "manager.integrations.linkFirst": "اربط تيليجرام أعلاه لتجربة الإرسال",
+  "manager.integrations.sendTest": "إرسال رسالة تجريبية",
+  "manager.integrations.recheck": "إعادة الفحص",
+  "manager.integrations.testSent": "أُرسلت الرسالة التجريبية إلى {to}",
+  "manager.integrations.testSentTelegram":
+    "أُرسلت الرسالة التجريبية إلى تيليجرام",
 } as const
 
 const en: Record<keyof typeof ar, string> = {
@@ -597,6 +617,25 @@ const en: Record<keyof typeof ar, string> = {
   "error.month_passed": "Past months can't change",
   "error.payouts_pending": "Not every share has been paid out",
   "error.not_pending": "This payment was already reviewed",
+  "manager.integrations.title": "Integrations",
+  "manager.integrations.description":
+    "Status of WhatsApp (OpenWA) and the Telegram bot, with a test message to your own number or chat.",
+  "manager.integrations.whatsapp": "WhatsApp",
+  "manager.integrations.telegram": "Telegram",
+  "manager.integrations.connected": "Connected",
+  "manager.integrations.notConfigured": "Not set up",
+  "manager.integrations.unreachable": "Not responding",
+  "manager.integrations.sessionNotReady": "Session not ready",
+  "manager.integrations.sendsFrom": "Sends from",
+  "manager.integrations.whatsappHelp":
+    "Set OPENWA_URL, OPENWA_API_KEY and OPENWA_SESSION_ID in .env to enable it.",
+  "manager.integrations.telegramHelp":
+    "Set TELEGRAM_BOT_TOKEN in .env to enable the bot.",
+  "manager.integrations.linkFirst": "link Telegram above to send a test",
+  "manager.integrations.sendTest": "Send test message",
+  "manager.integrations.recheck": "Check again",
+  "manager.integrations.testSent": "Test message sent to {to}",
+  "manager.integrations.testSentTelegram": "Test message sent to Telegram",
 }
 
 export const manager = { ar, en }
