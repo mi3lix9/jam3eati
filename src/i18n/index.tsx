@@ -1,4 +1,4 @@
-import { createContext, useContext } from "react"
+import { createContext, useCallback, useContext } from "react"
 import { createServerFn } from "@tanstack/react-start"
 import { getCookie, setCookie } from "@tanstack/react-start/server"
 import { z } from "zod"
@@ -55,17 +55,21 @@ export function useLocale(): Locale {
   return useContext(LocaleContext)
 }
 
+/** Stable per locale, so it is safe in effect and callback dependency lists. */
 export function useT(): Translate {
   const locale = useLocale()
-  return (key, vars) => {
-    let text: string = messages[locale][key]
-    if (vars) {
-      for (const [name, value] of Object.entries(vars)) {
-        text = text.replaceAll(`{${name}}`, String(value))
+  return useCallback(
+    (key, vars) => {
+      let text: string = messages[locale][key]
+      if (vars) {
+        for (const [name, value] of Object.entries(vars)) {
+          text = text.replaceAll(`{${name}}`, String(value))
+        }
       }
-    }
-    return text
-  }
+      return text
+    },
+    [locale]
+  )
 }
 
 /**

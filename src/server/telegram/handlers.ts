@@ -8,14 +8,17 @@ import {
   approveMembershipAs,
   loadPendingRegistrations,
   rejectMembershipAs,
-} from "@/server/manager/circles"
+} from "@/server/manager/circles-core"
 import {
   approvePaymentAs,
   loadPaymentQueue,
   rejectPaymentAs,
-} from "@/server/manager/payments"
-import { loadMemberCircles, submitPaymentAs } from "@/server/member/circles"
-import type { MemberCircle } from "@/server/member/circles"
+} from "@/server/manager/payments-core"
+import {
+  loadMemberCircles,
+  submitPaymentAs,
+} from "@/server/member/circles-core"
+import type { MemberCircle } from "@/server/member/circles-core"
 import {
   consumeTelegramLinkToken,
   findUserByPhone,

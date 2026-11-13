@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { deflateSync } from "node:zlib"
 
-import type { MemberCircle } from "@/server/member/circles"
+import type { MemberCircle } from "@/server/member/circles-core"
 
 import { cb, parseCallback } from "./keyboards"
 import { errorText, strings } from "./messages"

@@ -1,5 +1,5 @@
 import type { NotificationLocale } from "@/db/schema"
-import type { MemberCircle } from "@/server/member/circles"
+import type { MemberCircle } from "@/server/member/circles-core"
 
 import { strings } from "../messages"
 

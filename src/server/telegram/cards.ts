@@ -2,9 +2,9 @@ import type { NotificationLocale } from "@/db/schema"
 import {
   loadRegistrationReview,
   type PendingRegistration,
-} from "@/server/manager/circles"
-import { loadReviewPayment } from "@/server/manager/payments"
-import type { ReviewPayment } from "@/server/manager/payments"
+} from "@/server/manager/circles-core"
+import { loadReviewPayment } from "@/server/manager/payments-core"
+import type { ReviewPayment } from "@/server/manager/payments-core"
 import { readUpload } from "@/server/uploads"
 
 import { tg, TelegramError } from "./api"
