@@ -37,12 +37,36 @@ services:
       - traefik.http.routers.jam3eati.tls=true
       - traefik.http.services.jam3eati.loadbalancer.server.port=3000
     networks:
+      - default
       - cloudflare-net
       - traefik
+      # OpenWA (WhatsApp gateway) runs in its own stack; the app reaches it
+      # by container name on this shared network (OPENWA_URL).
+      - openwa
     # Local access for debugging only; the public traffic goes through the
     # tunnel.
     ports:
       - "127.0.0.1:${HOST_PORT:-3000}:3000"
+
+  # Telegram bot (long polling) + scheduled payment reminders. Same image and
+  # data volume as the app; no ports, no labels.
+  worker:
+    image: jam3eati:latest
+    container_name: jam3eati-worker
+    restart: always
+    init: true
+    env_file: .env
+    environment:
+      BETTER_AUTH_URL: https://${APP_HOSTNAME:?set APP_HOSTNAME in .env}
+    entrypoint: ["bun", "dist/worker.js"]
+    volumes:
+      - jam3eati-data:/app/data
+    networks:
+      - default
+      - openwa
+    depends_on:
+      app:
+        condition: service_healthy
 
 volumes:
   jam3eati-data:
@@ -52,3 +76,6 @@ networks:
     external: true
   traefik:
     external: true
+  openwa:
+    external: true
+    name: ${OPENWA_NETWORK:-openwa}

@@ -223,3 +223,65 @@ export const allocationRelations = relations(allocation, ({ one }) => ({
 export const payoutRelations = relations(payout, ({ one }) => ({
   share: one(share, { fields: [payout.shareId], references: [share.id] }),
 }))
+
+export const notificationLocale = ["ar", "en"] as const
+export type NotificationLocale = (typeof notificationLocale)[number]
+
+/**
+ * Per-user messaging: the linked Telegram private chat and which channels
+ * get notifications. A missing row means defaults (see
+ * src/server/notify/settings.ts): both channels on, Arabic, Telegram unlinked.
+ * WhatsApp goes to the user's phone number (their username) through OpenWA.
+ */
+export const notificationSettings = sqliteTable("notification_settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** Telegram user id = id of the private chat with the bot; null = not linked. */
+  telegramChatId: text("telegram_chat_id").unique(),
+  telegramUsername: text("telegram_username"),
+  telegramLinkedAt: integer("telegram_linked_at", { mode: "timestamp_ms" }),
+  telegramEnabled: integer("telegram_enabled", { mode: "boolean" })
+    .notNull()
+    .default(true),
+  whatsappEnabled: integer("whatsapp_enabled", { mode: "boolean" })
+    .notNull()
+    .default(true),
+  locale: text("locale", { enum: notificationLocale }).notNull().default("ar"),
+})
+
+/** One-time token behind the "Connect Telegram" deep link (t.me/<bot>?start=<token>). */
+export const telegramLinkToken = sqliteTable("telegram_link_token", {
+  token: text("token").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+})
+
+/** Scheduled reminders already sent: one per membership, circle month and kind. */
+export const reminderLog = sqliteTable(
+  "reminder_log",
+  {
+    id: id(),
+    membershipId: text("membership_id")
+      .notNull()
+      .references(() => membership.id, { onDelete: "cascade" }),
+    /** Circle month (1-based) the reminder is about. */
+    month: integer("month").notNull(),
+    /** e.g. "window_open", "window_closing", "overdue". */
+    kind: text("kind").notNull(),
+    sentAt: createdAt(),
+  },
+  (t) => [uniqueIndex("reminder_log_uq").on(t.membershipId, t.month, t.kind)]
+)
+
+export const notificationSettingsRelations = relations(
+  notificationSettings,
+  ({ one }) => ({
+    user: one(user, {
+      fields: [notificationSettings.userId],
+      references: [user.id],
+    }),
+  })
+)

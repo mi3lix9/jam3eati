@@ -7,6 +7,7 @@ import type { PaymentStatus } from "@/db/schema"
 import { allocation, payment } from "@/db/schema"
 import { allocatePayment } from "@/server/domain"
 import { requireUser } from "@/server/guard"
+import { notify } from "@/server/notify"
 
 export interface ReviewPayment {
   id: string
@@ -93,20 +94,7 @@ function toReview(p: PaymentRow): ReviewPayment {
 export const listPayments = createServerFn({ method: "GET" }).handler(
   async (): Promise<PaymentQueue> => {
     await requireUser({ role: "admin" })
-    const [pending, reviewed] = await Promise.all([
-      db.query.payment.findMany({
-        where: eq(payment.status, "pending"),
-        orderBy: [payment.submittedAt],
-        with: paymentWith,
-      }),
-      db.query.payment.findMany({
-        where: ne(payment.status, "pending"),
-        orderBy: [desc(payment.reviewedAt)],
-        limit: HISTORY_LIMIT,
-        with: paymentWith,
-      }),
-    ])
-    return { pending: pending.map(toReview), reviewed: reviewed.map(toReview) }
+    return loadPaymentQueue()
   }
 )
 
@@ -121,47 +109,107 @@ export const countPendingPayments = createServerFn({ method: "GET" }).handler(
   }
 )
 
+export async function loadPaymentQueue(): Promise<PaymentQueue> {
+  const [pending, reviewed] = await Promise.all([
+    db.query.payment.findMany({
+      where: eq(payment.status, "pending"),
+      orderBy: [payment.submittedAt],
+      with: paymentWith,
+    }),
+    db.query.payment.findMany({
+      where: ne(payment.status, "pending"),
+      orderBy: [desc(payment.reviewedAt)],
+      limit: HISTORY_LIMIT,
+      with: paymentWith,
+    }),
+  ])
+  return { pending: pending.map(toReview), reviewed: reviewed.map(toReview) }
+}
+
+/** One payment as the manager reviews it; null if it does not exist. */
+export async function loadReviewPayment(
+  paymentId: string
+): Promise<ReviewPayment | null> {
+  const row = await db.query.payment.findFirst({
+    where: eq(payment.id, paymentId),
+    with: paymentWith,
+  })
+  return row ? toReview(row) : null
+}
+
+/**
+ * Manager action, also used by the Telegram bot: allocates the amount to whole
+ * months, earliest unpaid first, atomically. The caller checks `actorId` is an
+ * admin. Errors: not_found, not_pending, DomainError codes.
+ */
+export async function approvePaymentAs(
+  actorId: string,
+  paymentId: string
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const row = await tx.query.payment.findFirst({
+      where: eq(payment.id, paymentId),
+      with: {
+        membership: {
+          with: {
+            circle: true,
+            shares: { columns: { id: true } },
+            allocations: { columns: { month: true, amount: true } },
+          },
+        },
+      },
+    })
+    if (!row) throw new Error("not_found")
+    if (row.status !== "pending") throw new Error("not_pending")
+    const m = row.membership
+    const parts = allocatePayment({
+      amount: row.amount,
+      monthlyDue: m.shares.length * m.circle.baseAmount,
+      durationMonths: m.circle.durationMonths,
+      existing: m.allocations,
+    })
+    await tx
+      .insert(allocation)
+      .values(
+        parts.map((p) => ({ paymentId: row.id, membershipId: m.id, ...p }))
+      )
+    await tx
+      .update(payment)
+      .set({ status: "approved", reviewedAt: new Date(), reviewedBy: actorId })
+      .where(eq(payment.id, row.id))
+  })
+  notify({ type: "payment_approved", paymentId })
+}
+
+/** Manager action, also used by the Telegram bot. Errors: not_found, not_pending. */
+export async function rejectPaymentAs(
+  actorId: string,
+  paymentId: string,
+  note: string
+): Promise<void> {
+  const row = await db.query.payment.findFirst({
+    where: eq(payment.id, paymentId),
+  })
+  if (!row) throw new Error("not_found")
+  if (row.status !== "pending") throw new Error("not_pending")
+  await db
+    .update(payment)
+    .set({
+      status: "rejected",
+      reviewedAt: new Date(),
+      reviewedBy: actorId,
+      reviewNote: note,
+    })
+    .where(eq(payment.id, row.id))
+  notify({ type: "payment_rejected", paymentId, note })
+}
+
 /** Allocates the amount to whole months, earliest unpaid first, atomically. */
 export const approvePayment = createServerFn({ method: "POST" })
   .validator(z.object({ paymentId: z.string().min(1) }))
   .handler(async ({ data }) => {
     const session = await requireUser({ role: "admin" })
-    await db.transaction(async (tx) => {
-      const row = await tx.query.payment.findFirst({
-        where: eq(payment.id, data.paymentId),
-        with: {
-          membership: {
-            with: {
-              circle: true,
-              shares: { columns: { id: true } },
-              allocations: { columns: { month: true, amount: true } },
-            },
-          },
-        },
-      })
-      if (!row) throw new Error("not_found")
-      if (row.status !== "pending") throw new Error("not_pending")
-      const m = row.membership
-      const parts = allocatePayment({
-        amount: row.amount,
-        monthlyDue: m.shares.length * m.circle.baseAmount,
-        durationMonths: m.circle.durationMonths,
-        existing: m.allocations,
-      })
-      await tx
-        .insert(allocation)
-        .values(
-          parts.map((p) => ({ paymentId: row.id, membershipId: m.id, ...p }))
-        )
-      await tx
-        .update(payment)
-        .set({
-          status: "approved",
-          reviewedAt: new Date(),
-          reviewedBy: session.user.id,
-        })
-        .where(eq(payment.id, row.id))
-    })
+    await approvePaymentAs(session.user.id, data.paymentId)
   })
 
 export const rejectPayment = createServerFn({ method: "POST" })
@@ -170,18 +218,5 @@ export const rejectPayment = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const session = await requireUser({ role: "admin" })
-    const row = await db.query.payment.findFirst({
-      where: eq(payment.id, data.paymentId),
-    })
-    if (!row) throw new Error("not_found")
-    if (row.status !== "pending") throw new Error("not_pending")
-    await db
-      .update(payment)
-      .set({
-        status: "rejected",
-        reviewedAt: new Date(),
-        reviewedBy: session.user.id,
-        reviewNote: data.note,
-      })
-      .where(eq(payment.id, row.id))
+    await rejectPaymentAs(session.user.id, data.paymentId, data.note)
   })

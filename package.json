@@ -5,10 +5,11 @@
   "scripts": {
     "dev": "vite dev --port 3000",
     "generate-routes": "tsr generate",
-    "build": "vite build && bun build scripts/migrate.ts --target=bun --packages=external --outfile=dist/migrate.js",
+    "build": "vite build && bun build scripts/migrate.ts --target=bun --packages=external --outfile=dist/migrate.js && bun build scripts/worker.ts --target=bun --packages=external --outfile=dist/worker.js",
     "start": "srvx --prod -s ../client dist/server/server.js",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun scripts/migrate.ts",
+    "worker": "bun --watch scripts/worker.ts",
     "dev:docker": "docker compose -f docker-compose.dev.yml up",
     "deploy": "sh scripts/deploy.sh",
     "deploy:services": "sh scripts/deploy-services.sh",

@@ -34,3 +34,24 @@ services:
       - .:/app
     ports:
       - "127.0.0.1:${DEV_PORT:-3001}:3000"
+
+  # Telegram bot + reminders, with live reload. Starts once the app service
+  # has installed dependencies and applied migrations.
+  worker:
+    image: oven/bun:1.4
+    container_name: jam3eati-dev-worker
+    working_dir: /app
+    user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
+    init: true
+    command: ["sh", "-c", "sleep 15 && bun run worker"]
+    env_file:
+      - path: .env.local
+        required: true
+    environment:
+      DATABASE_URL: file:./data/jam3eati.db
+      UPLOAD_DIR: ./data/uploads
+      BETTER_AUTH_URL: http://localhost:${DEV_PORT:-3001}
+    volumes:
+      - .:/app
+    depends_on:
+      - app

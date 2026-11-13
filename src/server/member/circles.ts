@@ -22,6 +22,7 @@ import {
 } from "@/server/domain"
 import type { MonthState } from "@/server/domain"
 import { requireUser } from "@/server/guard"
+import { notify } from "@/server/notify"
 import { saveUpload } from "@/server/uploads"
 
 export interface MemberMonth {
@@ -224,20 +225,25 @@ function toMemberCircle(row: MembershipRow, now: Date): MemberCircle {
   }
 }
 
+/** Every membership of a user, newest circle first (web app and Telegram bot). */
+export async function loadMemberCircles(
+  userId: string
+): Promise<MemberCircle[]> {
+  const rows = await db.query.membership.findMany({
+    where: eq(membership.userId, userId),
+    with: membershipWith,
+  })
+  const now = new Date()
+  return rows
+    .sort((a, b) => b.circle.createdAt.getTime() - a.circle.createdAt.getTime())
+    .map((row) => toMemberCircle(row, now))
+}
+
 /** Every membership of the signed-in user, newest circle first. */
 export const getMyCircles = createServerFn({ method: "GET" }).handler(
   async (): Promise<MemberCircle[]> => {
     const session = await requireUser()
-    const rows = await db.query.membership.findMany({
-      where: eq(membership.userId, session.user.id),
-      with: membershipWith,
-    })
-    const now = new Date()
-    return rows
-      .sort(
-        (a, b) => b.circle.createdAt.getTime() - a.circle.createdAt.getTime()
-      )
-      .map((row) => toMemberCircle(row, now))
+    return loadMemberCircles(session.user.id)
   }
 )
 
@@ -271,6 +277,45 @@ const submitFields = z.object({
 })
 
 /**
+ * Member action, also used by the Telegram bot (receipt photo sent in chat):
+ * stores a pending payment of `months * monthlyDue` for the user's own
+ * membership. Returns the payment id.
+ * Errors: forbidden, membership_not_approved, circle_not_active, invalid_file,
+ * DomainError codes (e.g. more months than are left to pay).
+ */
+export async function submitPaymentAs(
+  userId: string,
+  input: { membershipId: string; months: number; note?: string; receipt: File }
+): Promise<string> {
+  const fields = submitFields.safeParse(input)
+  if (!fields.success) throw new Error("invalid_input")
+  const row = await findMembership(fields.data.membershipId, userId)
+  if (row.status !== "approved") throw new Error("membership_not_approved")
+  if (row.circle.status === "draft") throw new Error("circle_not_active")
+  const monthlyDue = row.shares.length * row.circle.baseAmount
+  const amount = fields.data.months * monthlyDue
+  allocatePayment({
+    amount,
+    monthlyDue,
+    durationMonths: row.circle.durationMonths,
+    existing: projectPending(row, monthlyDue),
+  })
+
+  const receiptPath = await saveUpload(input.receipt, "receipts")
+  const [created] = await db
+    .insert(payment)
+    .values({
+      membershipId: row.id,
+      amount,
+      receiptPath,
+      note: fields.data.note || null,
+    })
+    .returning({ id: payment.id })
+  notify({ type: "payment_submitted", paymentId: created.id })
+  return created.id
+}
+
+/**
  * FormData: membershipId, months (count of months covered), receipt (File),
  * note (optional). Amount = months * monthlyDue; stored as a pending payment.
  */
@@ -281,32 +326,13 @@ export const submitPayment = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }) => {
     const session = await requireUser()
-    const fields = submitFields.safeParse({
-      membershipId: data.get("membershipId"),
-      months: data.get("months"),
-      note: data.get("note") ?? undefined,
-    })
-    if (!fields.success) throw new Error("invalid_input")
     const receipt = data.get("receipt")
     if (!(receipt instanceof File)) throw new Error("invalid_file")
-
-    const row = await findMembership(fields.data.membershipId, session.user.id)
-    if (row.status !== "approved") throw new Error("membership_not_approved")
-    if (row.circle.status === "draft") throw new Error("circle_not_active")
-    const monthlyDue = row.shares.length * row.circle.baseAmount
-    const amount = fields.data.months * monthlyDue
-    allocatePayment({
-      amount,
-      monthlyDue,
-      durationMonths: row.circle.durationMonths,
-      existing: projectPending(row, monthlyDue),
-    })
-
-    const receiptPath = await saveUpload(receipt, "receipts")
-    await db.insert(payment).values({
-      membershipId: row.id,
-      amount,
-      receiptPath,
-      note: fields.data.note || null,
+    const note = data.get("note")
+    await submitPaymentAs(session.user.id, {
+      membershipId: String(data.get("membershipId") ?? ""),
+      months: Number(data.get("months")),
+      note: typeof note === "string" ? note : undefined,
+      receipt,
     })
   })

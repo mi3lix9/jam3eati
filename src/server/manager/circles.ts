@@ -29,6 +29,7 @@ import type {
   MonthState,
 } from "@/server/domain"
 import { requireUser } from "@/server/guard"
+import { notify } from "@/server/notify"
 import { saveUpload } from "@/server/uploads"
 
 export interface CircleSummary {
@@ -611,6 +612,7 @@ export const markPayoutSent = createServerFn({ method: "POST" })
       proofPath,
       note: note || null,
     })
+    notify({ type: "payout_sent", shareId: target.id })
   })
 
 export interface Registration {
@@ -682,23 +684,65 @@ export const listRegistrations = createServerFn({ method: "GET" })
     }))
   })
 
+/**
+ * Manager action, also used by the Telegram bot: pending → approved. Draft
+ * circles only. The caller checks `actorId` is an admin.
+ * Errors: not_found, circle_not_draft, not_reviewable, no_shares.
+ */
+export async function approveMembershipAs(
+  actorId: string,
+  membershipId: string
+): Promise<void> {
+  const m = await loadDraftMembership(membershipId)
+  if (m.status !== "pending") throw new Error("not_reviewable")
+  if (m.shares.length === 0)
+    throw new DomainError("no_shares", "Membership has no slots")
+  await db
+    .update(membership)
+    .set({ status: "approved", reviewedAt: new Date(), reviewedBy: actorId })
+    .where(eq(membership.id, m.id))
+  notify({ type: "registration_approved", membershipId: m.id })
+}
+
+/**
+ * Manager action, also used by the Telegram bot: pending or approved →
+ * rejected; deletes the membership's shares so its slots free up. Draft
+ * circles only, and not once the member has payments.
+ * Errors: not_found, circle_not_draft, not_reviewable, membership_has_payments.
+ */
+export async function rejectMembershipAs(
+  actorId: string,
+  membershipId: string,
+  note: string | null
+): Promise<void> {
+  const m = await loadDraftMembership(membershipId)
+  if (m.status === "rejected") throw new Error("not_reviewable")
+  if (m.payments.length > 0) throw new Error("membership_has_payments")
+  await db.transaction(async (tx) => {
+    await tx.delete(share).where(eq(share.membershipId, m.id))
+    await tx
+      .update(membership)
+      .set({
+        status: "rejected",
+        reviewedAt: new Date(),
+        reviewedBy: actorId,
+        reviewNote: note || null,
+      })
+      .where(eq(membership.id, m.id))
+  })
+  notify({
+    type: "registration_rejected",
+    membershipId: m.id,
+    note: note || null,
+  })
+}
+
 /** Pending → approved. Draft circles only. Errors: not_found, circle_not_draft, not_reviewable, no_shares. */
 export const approveMembership = createServerFn({ method: "POST" })
   .validator(z.object({ membershipId: z.string().min(1) }))
   .handler(async ({ data }) => {
     const session = await requireUser({ role: "admin" })
-    const m = await loadDraftMembership(data.membershipId)
-    if (m.status !== "pending") throw new Error("not_reviewable")
-    if (m.shares.length === 0)
-      throw new DomainError("no_shares", "Membership has no slots")
-    await db
-      .update(membership)
-      .set({
-        status: "approved",
-        reviewedAt: new Date(),
-        reviewedBy: session.user.id,
-      })
-      .where(eq(membership.id, m.id))
+    await approveMembershipAs(session.user.id, data.membershipId)
   })
 
 /**
@@ -714,21 +758,11 @@ export const rejectMembership = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const session = await requireUser({ role: "admin" })
-    const m = await loadDraftMembership(data.membershipId)
-    if (m.status === "rejected") throw new Error("not_reviewable")
-    if (m.payments.length > 0) throw new Error("membership_has_payments")
-    await db.transaction(async (tx) => {
-      await tx.delete(share).where(eq(share.membershipId, m.id))
-      await tx
-        .update(membership)
-        .set({
-          status: "rejected",
-          reviewedAt: new Date(),
-          reviewedBy: session.user.id,
-          reviewNote: data.note || null,
-        })
-        .where(eq(membership.id, m.id))
-    })
+    await rejectMembershipAs(
+      session.user.id,
+      data.membershipId,
+      data.note ?? null
+    )
   })
 
 /**

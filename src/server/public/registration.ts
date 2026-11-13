@@ -15,6 +15,7 @@ import {
 } from "@/server/domain"
 import type { CircleCalculation, MonthAvailability } from "@/server/domain"
 import { requireUser } from "@/server/guard"
+import { notify } from "@/server/notify"
 import { memberEmail } from "@/server/identity"
 import { clientIp, rateLimit } from "@/server/rate-limit"
 import { reserveSlots } from "@/server/registration"
@@ -169,6 +170,8 @@ export const registerForCircle = createServerFn({ method: "POST" })
       throw error
     }
 
+    notify({ type: "registration_submitted", membershipId })
+
     let signedIn = true
     try {
       await auth.api.signInUsername({
@@ -200,5 +203,6 @@ export const registerAsCurrentUser = createServerFn({ method: "POST" })
         months: data.months,
       })
     )
+    notify({ type: "registration_submitted", membershipId })
     return { membershipId, signedIn: true }
   })
