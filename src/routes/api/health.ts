@@ -28,7 +28,7 @@ export const Route = createFileRoute("/api/health")({
           status: database === "up" ? "ok" : "error",
           database,
         }
-        if (new URL(request.url).searchParams.has("deep")) {
+        if (URL.parse(request.url)?.searchParams.has("deep")) {
           const wa = await getWhatsAppStatus()
           body.whatsapp = {
             configured: wa.configured,

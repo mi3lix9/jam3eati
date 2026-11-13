@@ -116,12 +116,12 @@ WAL mode with a busy timeout so both can write.
 [OpenWA](https://docs.open-wa.org) runs as its own stack on the services VM in
 `/opt/stacks/openwa` (`rmyndharis/openwa`, data in `./data`). It creates the
 Docker network `openwa`; `app` and `worker` join it and call
-`http://openwa:2785/api`. Nothing is published except `127.0.0.1:2785` on the
-VM for the dashboard:
+`http://openwa:2785/api` directly. Its dashboard is at
+<https://openwa.mi3lix9.com> through Traefik, LAN/tailnet only (IP
+allowlist); sign in with the admin key:
 
 ```bash
-ssh -L 2785:127.0.0.1:2785 miadmin@192.168.10.2   # then http://localhost:2785
-docker exec openwa cat /app/data/.api-key         # admin key for the dashboard
+docker exec openwa cat /app/data/.api-key
 ```
 
 The app uses its own operator key limited to the `jam3eati` session
