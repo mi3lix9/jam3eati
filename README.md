@@ -179,17 +179,17 @@ container; edits reload live):
 bun run dev:docker     # http://localhost:3001 (DEV_PORT to change)
 ```
 
-| Script                | What it does                                                        |
-| --------------------- | ------------------------------------------------------------------- |
-| `bun run dev`         | Vite dev server on port 3000                                        |
-| `bun run dev:docker`  | Same, in Docker (`docker-compose.dev.yml`) on port 3001             |
-| `bun run deploy`      | Build and restart production from committed code, on this machine   |
-| `bun run deploy:services` | Push this commit to the services VM and deploy there over SSH   |
-| `bun run build`       | Production build to `dist/` (client, server, bundled migrations)    |
-| `bun run start`       | Serve the production build on `PORT` (default 3000)                 |
-| `bun run db:generate` | Generate a migration in `drizzle/` after editing `src/db/schema.ts` |
-| `bun run db:migrate`  | Apply migrations and seed the manager (from source)                 |
-| `bun run typecheck`   | `tsc --noEmit`                                                      |
+| Script                    | What it does                                                        |
+| ------------------------- | ------------------------------------------------------------------- |
+| `bun run dev`             | Vite dev server on port 3000                                        |
+| `bun run dev:docker`      | Same, in Docker (`docker-compose.dev.yml`) on port 3001             |
+| `bun run deploy`          | Build and restart production from committed code, on this machine   |
+| `bun run deploy:services` | Push this commit to the services VM and deploy there over SSH       |
+| `bun run build`           | Production build to `dist/` (client, server, bundled migrations)    |
+| `bun run start`           | Serve the production build on `PORT` (default 3000)                 |
+| `bun run db:generate`     | Generate a migration in `drizzle/` after editing `src/db/schema.ts` |
+| `bun run db:migrate`      | Apply migrations and seed the manager (from source)                 |
+| `bun run typecheck`       | `tsc --noEmit`                                                      |
 
 In production, `bun run build` also bundles `scripts/migrate.ts` into
 `dist/migrate.js`. The Docker entrypoint runs it with `bun dist/migrate.js`
