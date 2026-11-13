@@ -13,6 +13,8 @@
  * awaiting review). Only the current collection month is ever considered, so
  * the first deploy does not replay old reminders.
  */
+import { eq } from "drizzle-orm"
+
 import { db } from "@/db"
 import { reminderLog } from "@/db/schema"
 import {
@@ -23,7 +25,7 @@ import {
   paidByMonth,
 } from "@/server/domain"
 
-import { notify } from "./index"
+import { dispatch } from "./dispatch"
 import type { NotificationEvent } from "./events"
 
 const TICK_MS = 15 * 60_000
@@ -99,7 +101,7 @@ function toEvent(
 
 async function tick(now: Date): Promise<void> {
   const memberships = await db.query.membership.findMany({
-    where: (t, { eq }) => eq(t.status, "approved"),
+    where: (t) => eq(t.status, "approved"),
     with: {
       circle: true,
       user: true,
@@ -127,7 +129,13 @@ async function tick(now: Date): Promise<void> {
           .values({ membershipId: m.id, month, kind })
           .onConflictDoNothing()
           .returning({ id: reminderLog.id })
-        if (inserted.length > 0) notify(toEvent(kind, m.id, month))
+        if (inserted.length === 0) continue
+        // Awaited (not notify()): if every delivery failed (gateway down),
+        // forget the reminder so the next tick tries again.
+        const result = await dispatch(toEvent(kind, m.id, month))
+        if (result.attempted > 0 && result.failed === result.attempted) {
+          await db.delete(reminderLog).where(eq(reminderLog.id, inserted[0].id))
+        }
       }
     } catch (error) {
       console.error(`reminders: membership ${m.id} failed`, error)

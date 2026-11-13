@@ -40,9 +40,11 @@ import type { TelegramWebApp } from "@/lib/telegram-web-app"
 
 /** Same-site paths only ("/me/circles/x"), never "//evil.com" or URLs. */
 function safeTo(target: string | undefined): string | undefined {
-  return target && /^\/(?!\/)/.test(target) && !target.includes("\\")
-    ? target
-    : undefined
+  // Browsers strip tabs/newlines and treat "\\" as "/", so "/\t/evil.com"
+  // would become "//evil.com". Allow printable, same-origin paths only.
+  if (!target || !/^\/(?![/\\])[\x21-\x7e]*$/.test(target)) return undefined
+  if (target.includes("\\")) return undefined
+  return target
 }
 
 export const Route = createFileRoute("/tg")({

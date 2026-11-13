@@ -14,6 +14,20 @@ export function telegramEnabled(): boolean {
   return telegramToken() !== null
 }
 
+/**
+ * Network errors from fetch carry the request URL, which contains the bot
+ * token. Replace them with an error that only names the method; keep an
+ * AbortError recognisable so pollers can stop quietly.
+ */
+function sanitized(method: string, error: unknown): Error {
+  const name = error instanceof Error ? error.name : "Error"
+  const code =
+    error instanceof Error && "code" in error ? String(error.code) : undefined
+  const clean = new Error(`telegram ${method}: network error (${code ?? name})`)
+  clean.name = name === "AbortError" || name === "TimeoutError" ? name : "Error"
+  return clean
+}
+
 export class TelegramError extends Error {
   constructor(
     readonly method: string,
@@ -56,13 +70,21 @@ export async function tg<T = unknown>(
     headers["content-type"] = "application/json"
     body = JSON.stringify(params)
   }
-  const res = await fetch(url, {
-    method: "POST",
-    headers,
-    body,
-    signal: init?.signal,
-  })
-  const json = (await res.json()) as {
+  let res: Response
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers,
+      body,
+      signal: init?.signal,
+    })
+  } catch (error) {
+    throw sanitized(method, error)
+  }
+  const json = (await res.json().catch(() => ({
+    ok: false,
+    description: `invalid response (${res.status})`,
+  }))) as {
     ok: boolean
     result?: T
     error_code?: number
@@ -107,7 +129,12 @@ export async function downloadTelegramFile(
   if (!token) throw new Error("telegram_disabled")
   const info = await tg<{ file_path?: string }>("getFile", { file_id: fileId })
   if (!info.file_path) throw new Error("invalid_file")
-  const res = await fetch(`${API_ROOT}/file/bot${token}/${info.file_path}`)
+  let res: Response
+  try {
+    res = await fetch(`${API_ROOT}/file/bot${token}/${info.file_path}`)
+  } catch (error) {
+    throw sanitized("getFile download", error)
+  }
   if (!res.ok) throw new Error("invalid_file")
   return new File([await res.arrayBuffer()], name, { type })
 }

@@ -74,18 +74,19 @@ On the server itself (after committing there), deploy with:
 bun run deploy
 ```
 
-Logs: `docker compose logs -f app`. (`.env` sets `COMPOSE_FILE`, so plain
+Logs: `docker compose logs -f app worker`. (`.env` sets `COMPOSE_FILE`, so plain
 `docker compose` commands act on production.)
 
 ### Data and backups
 
 The SQLite database (`jam3eati.db`) and the uploaded receipts and payout proofs
 (`uploads/`) live in the `jam3eati-data` Docker volume, mounted at `/app/data`.
-Back up both together. Stopping the app first gives a consistent copy of the
-database:
+Back up both together. Stopping the app and the worker first gives a
+consistent copy of the database (it runs in WAL mode, so copy the whole
+directory, `-wal`/`-shm` files included):
 
 ```bash
-docker compose stop app && docker run --rm -v jam3eati_jam3eati-data:/data:ro -v "$PWD":/backup alpine tar czf /backup/jam3eati-$(date +%F).tgz -C /data . && docker compose start app
+docker compose stop app worker && docker run --rm -v jam3eati_jam3eati-data:/data:ro -v "$PWD":/backup alpine tar czf /backup/jam3eati-$(date +%F).tgz -C /data . && docker compose start app worker
 ```
 
 (The volume is always `jam3eati_jam3eati-data`: the production compose file
@@ -95,8 +96,56 @@ To restore, stop the app, extract the archive into the volume, and start the
 app again:
 
 ```bash
-docker compose stop app && docker run --rm -v jam3eati_jam3eati-data:/data -v "$PWD":/backup alpine sh -c "tar xzf /backup/jam3eati-YYYY-MM-DD.tgz -C /data && chown -R 1000:1000 /data" && docker compose start app
+docker compose stop app worker && docker run --rm -v jam3eati_jam3eati-data:/data -v "$PWD":/backup alpine sh -c "tar xzf /backup/jam3eati-YYYY-MM-DD.tgz -C /data && chown -R 1000:1000 /data" && docker compose start app worker
 ```
+
+## Notifications: Telegram and WhatsApp
+
+Members and the manager get notified about registrations, payments, payouts
+and the 27th–5th payment window, on Telegram and/or WhatsApp. Each person
+picks channels and language under **Account → Notifications**. Both channels
+are optional: without their settings the app runs as before.
+
+A second container, `worker` (same image, `bun dist/worker.js`), runs the
+Telegram bot (long polling, so no webhook or open port) and the hourly-ish
+payment reminders. It shares the data volume with the app; SQLite runs in
+WAL mode with a busy timeout so both can write.
+
+### WhatsApp (OpenWA)
+
+[OpenWA](https://docs.open-wa.org) runs as its own stack on the services VM in
+`/opt/stacks/openwa` (`rmyndharis/openwa`, data in `./data`). It creates the
+Docker network `openwa`; `app` and `worker` join it and call
+`http://openwa:2785/api`. Nothing is published except `127.0.0.1:2785` on the
+VM for the dashboard:
+
+```bash
+ssh -L 2785:127.0.0.1:2785 miadmin@192.168.10.2   # then http://localhost:2785
+docker exec openwa cat /app/data/.api-key         # admin key for the dashboard
+```
+
+The app uses its own operator key limited to the `jam3eati` session
+(`/opt/stacks/openwa/jam3eati-credentials.env`), set in `.env` as
+`OPENWA_URL`, `OPENWA_API_KEY` and `OPENWA_SESSION_ID`. Messages go to each
+user's phone number (their username). If the WhatsApp session is logged out,
+re-link it in the dashboard (scan the QR) — the session id stays the same.
+
+### Telegram
+
+Create a bot with [@BotFather](https://t.me/BotFather) and set
+`TELEGRAM_BOT_TOKEN` in `.env`. People link their account by sharing their
+phone contact with the bot, or with **Connect Telegram** on the account page.
+The bot then shows status cards (Bot API widgets), takes receipt photos as
+payments, and lets the manager approve or reject with one tap. Its menu
+button opens the app as a Mini App at `https://<APP_HOSTNAME>/tg`, which signs
+the linked user in automatically.
+
+### Checking it works
+
+- **Account → Integrations** (manager): live status of OpenWA and the bot, and
+  a **Send test message** button for each.
+- `GET /api/health` — 200 when the database answers (used by the container
+  healthcheck); `GET /api/health?deep=1` adds WhatsApp/Telegram status.
 
 ## Local development
 

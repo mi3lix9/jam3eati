@@ -216,17 +216,26 @@ async function resolveRecipients(
     .map((a) => ({ id: a.id, role: "admin", phone: toPhone(a.username) }))
 }
 
-export async function dispatch(event: NotificationEvent): Promise<void> {
+export interface DispatchResult {
+  /** Deliveries attempted (recipients × enabled channels). */
+  attempted: number
+  failed: number
+}
+
+/** Never throws for a failed delivery; reports how many failed. */
+export async function dispatch(
+  event: NotificationEvent
+): Promise<DispatchResult> {
   if (process.env.NODE_ENV !== "production") {
     console.log("[notify]", event)
   }
   const loaded = await load(event)
   if (!loaded) {
     console.warn(`notify ${event.type}: entity not found, skipping`)
-    return
+    return { attempted: 0, failed: 0 }
   }
   const recipients = await resolveRecipients(event, loaded.member)
-  if (recipients.length === 0) return
+  if (recipients.length === 0) return { attempted: 0, failed: 0 }
   const settings = await getNotificationSettingsMany(
     recipients.map((r) => r.id)
   )
@@ -269,8 +278,10 @@ export async function dispatch(event: NotificationEvent): Promise<void> {
   }
 
   const results = await Promise.allSettled(jobs.map((j) => j.run()))
+  let failed = 0
   results.forEach((res, i) => {
     if (res.status === "rejected") {
+      failed++
       const { channel, userId } = jobs[i]
       console.error(
         `notify ${event.type} via ${channel} to user ${userId} failed`,
@@ -278,4 +289,5 @@ export async function dispatch(event: NotificationEvent): Promise<void> {
       )
     }
   })
+  return { attempted: jobs.length, failed }
 }
