@@ -51,7 +51,9 @@ services:
   # Telegram bot (long polling) + scheduled payment reminders. Same image and
   # data volume as the app; no ports, no labels.
   worker:
+    # Built by the app service (same tag); never pulled.
     image: jam3eati:latest
+    pull_policy: never
     container_name: jam3eati-worker
     restart: always
     init: true
