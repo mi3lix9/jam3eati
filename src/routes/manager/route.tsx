@@ -13,8 +13,11 @@ import { useT } from "@/i18n"
 import { countPendingPayments } from "@/server/manager/payments"
 
 export const Route = createFileRoute("/manager")({
-  beforeLoad: ({ context }) => {
-    if (!context.user) throw redirect({ to: "/login" })
+  beforeLoad: ({ context, location }) => {
+    // Back to the requested page after signing in (e.g. a link in a notification).
+    if (!context.user) {
+      throw redirect({ to: "/login", search: { redirect: location.href } })
+    }
     if (context.user.role !== "admin") throw redirect({ to: "/me" })
     return { user: context.user }
   },

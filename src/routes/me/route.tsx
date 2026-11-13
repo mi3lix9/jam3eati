@@ -13,8 +13,11 @@ import { useT } from "@/i18n"
 
 /** Any signed-in user; the manager may also hold shares as a member. */
 export const Route = createFileRoute("/me")({
-  beforeLoad: ({ context }) => {
-    if (!context.user) throw redirect({ to: "/login" })
+  beforeLoad: ({ context, location }) => {
+    // Back to the requested page after signing in (e.g. a link in a notification).
+    if (!context.user) {
+      throw redirect({ to: "/login", search: { redirect: location.href } })
+    }
     return { user: context.user }
   },
   component: MemberLayout,
