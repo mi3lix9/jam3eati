@@ -131,29 +131,48 @@ export const registerForCircle = createServerFn({ method: "POST" })
     rateLimit(`register:${clientIp()}`, 10, 10 * 60_000)
     const c = await loadByInvite(data.inviteCode)
     const phone = normalizeSaudiPhone(data.phone)
-    const taken = await db.query.user.findFirst({
-      columns: { id: true },
+    const existing = await db.query.user.findFirst({
+      columns: { id: true, username: true },
       where: inArray(user.username, phoneVariants(phone)),
     })
-    if (taken) throw new Error("phone_taken")
+    // A user without a password (imported from an old circle) is claimed by
+    // whoever registers with that phone; one with a password is taken.
+    if (existing) {
+      const credential = await db.query.account.findFirst({
+        columns: { id: true },
+        where: and(
+          eq(account.userId, existing.id),
+          eq(account.providerId, "credential")
+        ),
+      })
+      if (credential) throw new Error("phone_taken")
+    }
 
     const passwordHash = await hashPassword(data.password)
-    const userId = crypto.randomUUID()
+    const userId = existing?.id ?? crypto.randomUUID()
+    const username = existing?.username ?? phone
     const now = new Date()
     let membershipId: string
     try {
       membershipId = await db.transaction(async (tx) => {
-        await tx.insert(user).values({
-          id: userId,
-          name: data.name,
-          email: memberEmail(phone),
-          emailVerified: false,
-          username: phone,
-          displayUsername: phone,
-          role: "user",
-          createdAt: now,
-          updatedAt: now,
-        })
+        if (existing) {
+          await tx
+            .update(user)
+            .set({ name: data.name, updatedAt: now })
+            .where(eq(user.id, userId))
+        } else {
+          await tx.insert(user).values({
+            id: userId,
+            name: data.name,
+            email: memberEmail(phone),
+            emailVerified: false,
+            username: phone,
+            displayUsername: phone,
+            role: "user",
+            createdAt: now,
+            updatedAt: now,
+          })
+        }
         await tx.insert(account).values({
           id: crypto.randomUUID(),
           accountId: userId,
@@ -176,7 +195,7 @@ export const registerForCircle = createServerFn({ method: "POST" })
     try {
       await auth.api.signInUsername({
         headers: getRequestHeaders(),
-        body: { username: phone, password: data.password },
+        body: { username, password: data.password },
       })
     } catch (error) {
       console.error("sign-in after registration failed", error)
