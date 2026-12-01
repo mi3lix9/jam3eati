@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useRouter } from "@tanstack/react-router"
-import { SendIcon } from "lucide-react"
+import { CopyIcon, SendIcon } from "lucide-react"
 import { cn } from "cn"
 import { toast } from "sonner"
 
@@ -122,6 +122,15 @@ function PayoutMonth({
           >
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="font-medium">{s.memberName}</span>
+              {s.iban ? (
+                <IbanCopy iban={s.iban} />
+              ) : (
+                !s.payout && (
+                  <span className="text-sm text-amber-700 dark:text-amber-400">
+                    {t("manager.payouts.noIban")}
+                  </span>
+                )
+              )}
               <span className="text-sm text-muted-foreground tabular-nums">
                 {formatMoney(s.payout?.amount ?? amount)}
               </span>
@@ -236,5 +245,29 @@ function MarkSentDialog({
         </form>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** IBAN in groups of four, tap to copy (for the bank app's transfer form). */
+function IbanCopy({ iban }: { iban: string }) {
+  const t = useT()
+  return (
+    <button
+      type="button"
+      className="flex w-fit items-center gap-1.5 font-mono text-sm text-muted-foreground hover:text-foreground"
+      dir="ltr"
+      title={t("manager.payouts.copyIban")}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(iban)
+          toast.success(t("manager.payouts.ibanCopied"))
+        } catch {
+          toast.error(t("common.error"))
+        }
+      }}
+    >
+      {iban.replace(/(.{4})(?=.)/g, "$1 ")}
+      <CopyIcon className="size-3.5" />
+    </button>
   )
 }

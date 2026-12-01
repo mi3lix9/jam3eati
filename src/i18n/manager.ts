@@ -206,6 +206,9 @@ const ar = {
   "manager.board.overdueMonths": "متأخر {count} شهر",
   "manager.board.empty": "لا يوجد أعضاء",
 
+  "manager.payouts.noIban": "لم يُضف الآيبان بعد",
+  "manager.payouts.copyIban": "نسخ الآيبان",
+  "manager.payouts.ibanCopied": "تم نسخ الآيبان",
   "manager.payouts.markSent": "تسجيل التحويل",
   "manager.payouts.sent": "تم التحويل",
   "manager.payouts.proof": "إثبات التحويل (اختياري)",
@@ -532,6 +535,9 @@ const en: Record<keyof typeof ar, string> = {
   "manager.board.overdueMonths": "{count} overdue",
   "manager.board.empty": "No members",
 
+  "manager.payouts.noIban": "No IBAN yet",
+  "manager.payouts.copyIban": "Copy IBAN",
+  "manager.payouts.ibanCopied": "IBAN copied",
   "manager.payouts.markSent": "Mark sent",
   "manager.payouts.sent": "Sent",
   "manager.payouts.proof": "Transfer proof (optional)",

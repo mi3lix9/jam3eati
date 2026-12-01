@@ -67,6 +67,13 @@ const ar = {
   "member.account.title": "حسابي",
   "member.account.name": "الاسم",
   "member.account.username": "رقم الجوال",
+  "member.account.iban": "رقم الآيبان",
+  "member.account.ibanHint":
+    "يُحوَّل لك مبلغ الجمعية على هذا الحساب في شهر استلامك.",
+  "member.account.ibanHintAdmin":
+    "يظهر في رسائل التذكير الشهرية ليحوّل الأعضاء عليه.",
+  "member.account.ibanSaved": "تم حفظ رقم الآيبان",
+  "member.account.ibanRemoved": "تم حذف رقم الآيبان",
   "member.account.changePassword": "تغيير كلمة المرور",
   "member.account.currentPassword": "كلمة المرور الحالية",
   "member.account.newPassword": "كلمة المرور الجديدة",
@@ -202,6 +209,13 @@ const en: Record<keyof typeof ar, string> = {
   "member.account.title": "Account",
   "member.account.name": "Name",
   "member.account.username": "Phone number",
+  "member.account.iban": "IBAN",
+  "member.account.ibanHint":
+    "Your payout is transferred to this account in your payout month.",
+  "member.account.ibanHintAdmin":
+    "Shown in the monthly reminders so members transfer to it.",
+  "member.account.ibanSaved": "IBAN saved",
+  "member.account.ibanRemoved": "IBAN removed",
   "member.account.changePassword": "Change password",
   "member.account.currentPassword": "Current password",
   "member.account.newPassword": "New password",

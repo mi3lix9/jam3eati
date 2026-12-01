@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { createFileRoute, useHydrated } from "@tanstack/react-router"
+import { createFileRoute, useHydrated, useRouter } from "@tanstack/react-router"
 import { toast } from "sonner"
 
 import { IntegrationsStatus } from "@/components/integrations-status"
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Field,
+  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
@@ -16,20 +17,28 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { useT } from "@/i18n"
 import { authClient } from "@/lib/auth-client"
+import { getMyIban, updateMyIban } from "@/server/account/bank"
 import { getMyNotificationSettings } from "@/server/account/notifications"
+import { errorMessage } from "@/lib/error-message"
 
 /** Matches emailAndPassword.minPasswordLength in src/lib/auth.ts. */
 const MIN_PASSWORD_LENGTH = 6
 
 export const Route = createFileRoute("/me/account")({
-  loader: () => getMyNotificationSettings(),
+  loader: async () => {
+    const [notifications, bank] = await Promise.all([
+      getMyNotificationSettings(),
+      getMyIban(),
+    ])
+    return { notifications, iban: bank.iban }
+  },
   component: AccountPage,
 })
 
 function AccountPage() {
   const t = useT()
   const { user } = Route.useRouteContext()
-  const notificationSettings = Route.useLoaderData()
+  const { notifications: notificationSettings, iban } = Route.useLoaderData()
   const [error, setError] = useState<
     | "member.account.mismatch"
     | "member.account.tooShort"
@@ -94,6 +103,7 @@ function AccountPage() {
           </dl>
         </CardContent>
       </Card>
+      <IbanCard iban={iban} isAdmin={user.role === "admin"} />
       <NotificationSettings settings={notificationSettings} />
       {user.role === "admin" && (
         <IntegrationsStatus
@@ -159,5 +169,81 @@ function AccountPage() {
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+function IbanCard({
+  iban,
+  isAdmin,
+}: {
+  iban: string | null
+  isAdmin: boolean
+}) {
+  const t = useT()
+  const router = useRouter()
+  const hydrated = useHydrated()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const value = String(new FormData(event.currentTarget).get("iban") ?? "")
+    setPending(true)
+    setError(null)
+    try {
+      const saved = await updateMyIban({ data: { iban: value } })
+      toast.success(
+        t(
+          saved.iban ? "member.account.ibanSaved" : "member.account.ibanRemoved"
+        )
+      )
+      await router.invalidate()
+    } catch (err) {
+      setError(errorMessage(t, err))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t("member.account.iban")}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <form method="post" onSubmit={onSubmit}>
+          <FieldGroup>
+            <Field data-invalid={error ? true : undefined}>
+              <FieldLabel htmlFor="iban" className="sr-only">
+                {t("member.account.iban")}
+              </FieldLabel>
+              <Input
+                key={iban ?? ""}
+                id="iban"
+                name="iban"
+                defaultValue={iban ?? ""}
+                placeholder="SA00 0000 0000 0000 0000 0000"
+                autoComplete="off"
+                spellCheck={false}
+                dir="ltr"
+                aria-invalid={error ? true : undefined}
+              />
+              <FieldDescription>
+                {t(
+                  isAdmin
+                    ? "member.account.ibanHintAdmin"
+                    : "member.account.ibanHint"
+                )}
+              </FieldDescription>
+              {error && <FieldError>{error}</FieldError>}
+            </Field>
+            <Button type="submit" size="lg" disabled={pending || !hydrated}>
+              {pending && <Spinner />}
+              {t("common.save")}
+            </Button>
+          </FieldGroup>
+        </form>
+      </CardContent>
+    </Card>
   )
 }

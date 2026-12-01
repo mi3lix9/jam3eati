@@ -39,6 +39,7 @@ export class DomainError extends Error {
       | "no_shares"
       | "too_many_slots"
       | "invalid_phone"
+      | "invalid_iban"
       | "change_conflicts_shares",
     public readonly detail: string
   ) {
@@ -329,6 +330,27 @@ export function normalizeSaudiPhone(input: string): string {
     throw new DomainError("invalid_phone", "Not a Saudi mobile number")
   }
   return `0${digits}`
+}
+
+/**
+ * Saudi IBAN as typed -> canonical "SA" + 22 digits. Accepts spaces/dashes,
+ * lowercase and Arabic-Indic or Persian digits; checks the mod-97 checksum.
+ * Throws DomainError("invalid_iban").
+ */
+export function normalizeIban(input: string): string {
+  const iban = input
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[\s-]/g, "")
+    .toUpperCase()
+  if (!/^SA\d{22}$/.test(iban)) {
+    throw new DomainError("invalid_iban", "Not a Saudi IBAN (SA + 22 digits)")
+  }
+  const rearranged = iban.slice(4) + "2810" + iban.slice(2, 4) // S=28, A=10
+  let rest = 0
+  for (const ch of rearranged) rest = (rest * 10 + Number(ch)) % 97
+  if (rest !== 1) throw new DomainError("invalid_iban", "IBAN checksum fails")
+  return iban
 }
 
 /**

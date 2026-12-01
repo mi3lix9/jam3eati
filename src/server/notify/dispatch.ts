@@ -5,7 +5,7 @@
  * enabled. Deliveries are independent: one failure is logged and never stops
  * the others (nor throws out of dispatch).
  */
-import { eq } from "drizzle-orm"
+import { asc, eq } from "drizzle-orm"
 
 import { db } from "@/db"
 import { payment as paymentTable, share, user } from "@/db/schema"
@@ -14,6 +14,7 @@ import {
   normalizeSaudiPhone,
   paidByMonth,
 } from "@/server/domain"
+import { ibansFor } from "@/server/iban"
 import { getNotificationSettingsMany } from "@/server/notify/settings"
 import { deliverTelegram } from "@/server/telegram/deliver"
 import { telegramEnabled } from "@/server/telegram/api"
@@ -64,6 +65,7 @@ function linkFor(event: NotificationEvent, l: Loaded, role: string) {
       ? appUrl(`/manager/circles/${l.circleId}`)
       : appUrl("/manager/payments")
   }
+  if (event.type === "reminder_iban_missing") return appUrl("/me/account")
   return appUrl(`/me/circles/${l.membershipId}`)
 }
 
@@ -74,9 +76,32 @@ const membershipWith = {
   allocations: true,
 } as const
 
+/** IBAN members pay into: the earliest-created admin who set one. */
+async function managerIban(): Promise<string | null> {
+  const admins = await db
+    .select({ id: user.id, banned: user.banned })
+    .from(user)
+    .where(eq(user.role, "admin"))
+    .orderBy(asc(user.createdAt))
+  const ibans = await ibansFor(
+    admins.filter((a) => a.banned !== true).map((a) => a.id)
+  )
+  for (const a of admins) {
+    const iban = ibans.get(a.id)
+    if (iban) return iban
+  }
+  return null
+}
+
 /** Loads everything an event renders from; null when an entity vanished. */
 async function load(event: NotificationEvent): Promise<Loaded | null> {
-  const base = { memberPhone: null, note: null, months: [] as string[] }
+  const base = {
+    memberPhone: null,
+    note: null,
+    months: [] as string[],
+    monthIndex: null,
+    payIban: null,
+  }
   switch (event.type) {
     case "registration_submitted":
     case "registration_approved":
@@ -171,7 +196,8 @@ async function load(event: NotificationEvent): Promise<Loaded | null> {
     }
     case "reminder_window_open":
     case "reminder_window_closing":
-    case "reminder_overdue": {
+    case "reminder_overdue":
+    case "reminder_iban_missing": {
       const m = await db.query.membership.findFirst({
         where: (t, op) => op.eq(t.id, event.membershipId),
         with: membershipWith,
@@ -191,6 +217,9 @@ async function load(event: NotificationEvent): Promise<Loaded | null> {
           amount: Math.max(0, monthlyDue - (paid[event.month - 1] ?? 0)),
           monthsCount: null,
           month: calendarMonth(m.circle.startMonth, event.month),
+          monthIndex: event.month,
+          payIban:
+            event.type === "reminder_iban_missing" ? null : await managerIban(),
           note: null,
         },
       }

@@ -250,6 +250,19 @@ export const notificationSettings = sqliteTable("notification_settings", {
   locale: text("locale", { enum: notificationLocale }).notNull().default("ar"),
 })
 
+/**
+ * Where a user receives money: their IBAN. Members get payouts there; the
+ * manager's IBAN goes into the monthly payment reminders. No row = not set.
+ */
+export const bankAccount = sqliteTable("bank_account", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  /** Canonical "SA" + 22 digits (normalizeIban). */
+  iban: text("iban").notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+})
+
 /** One-time token behind the "Connect Telegram" deep link (t.me/<bot>?start=<token>). */
 export const telegramLinkToken = sqliteTable("telegram_link_token", {
   token: text("token").primaryKey(),
