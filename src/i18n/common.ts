@@ -80,6 +80,8 @@ const ar = {
   "error.too_many_slots": "تجاوزت الحد الأقصى للحصص لكل شخص",
   "error.invalid_phone":
     "رقم الجوال غير صالح. استخدم رقمًا سعوديًا مثل 05XXXXXXXX",
+  "error.invalid_iban":
+    "رقم الآيبان غير صالح. استخدم آيبان سعوديًا يبدأ بـ SA ويتكوّن من 24 خانة",
   "error.phone_taken": "رقم الجوال مسجّل مسبقًا، سجّل الدخول ثم أكمل التسجيل",
   "error.already_registered": "أنت مسجّل في هذه الجمعية مسبقًا",
   "error.registration_closed": "التسجيل في هذه الجمعية مغلق",
@@ -201,6 +203,8 @@ const en: Record<keyof typeof ar, string> = {
   "error.too_many_slots": "You exceeded the maximum slots per person",
   "error.invalid_phone":
     "Invalid phone number. Use a Saudi number like 05XXXXXXXX",
+  "error.invalid_iban":
+    "Invalid IBAN. Use a Saudi IBAN: SA followed by 22 digits",
   "error.phone_taken":
     "This phone number is already registered. Sign in, then finish registering",
   "error.already_registered": "You are already registered in this circle",

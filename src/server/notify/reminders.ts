@@ -9,6 +9,8 @@
  * - window_open:    27th–2nd, month not fully covered
  * - window_closing: 3rd–5th, month not fully covered
  * - overdue:        6th–26th, for the month whose window just closed
+ * - iban_missing:   from the 27th, when the month being collected is one of
+ *                   the member's payout months and they have no IBAN
  * "Covered" counts approved allocations plus pending payments (already paid,
  * awaiting review). Only the current collection month is ever considered, so
  * the first deploy does not replay old reminders.
@@ -25,6 +27,8 @@ import {
   paidByMonth,
 } from "@/server/domain"
 
+import { ibansFor } from "@/server/iban"
+
 import { dispatch } from "./dispatch"
 import type { NotificationEvent } from "./events"
 
@@ -34,7 +38,8 @@ const RIYADH_OFFSET_MS = 3 * 60 * 60 * 1000
 /** The "closing soon" reminder starts this many days before the last day. */
 const CLOSING_DAYS_BEFORE = 2
 
-export type ReminderKind = "window_open" | "window_closing" | "overdue"
+export type ReminderKind =
+  "window_open" | "window_closing" | "overdue" | "iban_missing"
 
 export interface DueReminder {
   kind: ReminderKind
@@ -87,6 +92,25 @@ export function dueReminders(input: {
   return [{ kind: "window_closing", month }]
 }
 
+/**
+ * Asks a member to add their IBAN when the month being collected is one of
+ * their payout months (so the manager can transfer the payout). Pure.
+ */
+export function ibanReminders(input: {
+  now: Date
+  startMonth: string
+  durationMonths: number
+  payoutMonths: Array<number | null>
+  hasIban: boolean
+}): DueReminder[] {
+  if (input.hasIban) return []
+  const { month } = collectionAt(input.startMonth, input.now)
+  if (month < 1 || month > input.durationMonths) return []
+  return input.payoutMonths.includes(month)
+    ? [{ kind: "iban_missing", month }]
+    : []
+}
+
 function toEvent(
   kind: ReminderKind,
   membershipId: string,
@@ -110,19 +134,29 @@ async function tick(now: Date): Promise<void> {
       payments: true,
     },
   })
+  const ibans = await ibansFor([...new Set(memberships.map((m) => m.userId))])
   for (const m of memberships) {
     if (m.circle.status !== "active" || m.user.banned === true) continue
     try {
-      const due = dueReminders({
-        now,
-        startMonth: m.circle.startMonth,
-        durationMonths: m.circle.durationMonths,
-        monthlyDue: m.shares.length * m.circle.baseAmount,
-        allocations: m.allocations,
-        pendingAmounts: m.payments
-          .filter((p) => p.status === "pending")
-          .map((p) => p.amount),
-      })
+      const due = [
+        ...dueReminders({
+          now,
+          startMonth: m.circle.startMonth,
+          durationMonths: m.circle.durationMonths,
+          monthlyDue: m.shares.length * m.circle.baseAmount,
+          allocations: m.allocations,
+          pendingAmounts: m.payments
+            .filter((p) => p.status === "pending")
+            .map((p) => p.amount),
+        }),
+        ...ibanReminders({
+          now,
+          startMonth: m.circle.startMonth,
+          durationMonths: m.circle.durationMonths,
+          payoutMonths: m.shares.map((s) => s.payoutMonth),
+          hasIban: ibans.has(m.userId),
+        }),
+      ]
       for (const { kind, month } of due) {
         const inserted = await db
           .insert(reminderLog)

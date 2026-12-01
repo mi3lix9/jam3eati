@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { dueReminders } from "./reminders"
+import { dueReminders, ibanReminders } from "./reminders"
 
 // Circle starts 2026-03: month 1 is collected 27 Feb → 5 Mar. Times are Riyadh noon.
 const at = (iso: string) => new Date(`${iso}T12:00:00+03:00`)
@@ -73,5 +73,33 @@ describe("dueReminders", () => {
   test("outside the circle's months or without shares: nothing", () => {
     expect(run("2026-09-28")).toEqual([]) // month 7 > duration 6
     expect(run("2026-03-04", { monthlyDue: 0 })).toEqual([])
+  })
+})
+
+describe("ibanReminders", () => {
+  const iban = (
+    iso: string,
+    over: { payoutMonths?: Array<number | null>; hasIban?: boolean } = {}
+  ) =>
+    ibanReminders({
+      now: at(iso),
+      startMonth: "2026-03",
+      durationMonths: 6,
+      payoutMonths: [2],
+      hasIban: false,
+      ...over,
+    })
+
+  test("asks from the 27th before the payout month, through that month", () => {
+    expect(iban("2026-03-26")).toEqual([]) // still collecting month 1
+    expect(iban("2026-03-27")).toEqual([{ kind: "iban_missing", month: 2 }])
+    expect(iban("2026-04-20")).toEqual([{ kind: "iban_missing", month: 2 }])
+    expect(iban("2026-04-27")).toEqual([]) // month 3
+  })
+
+  test("nothing with an IBAN, an unassigned share, or outside the circle", () => {
+    expect(iban("2026-03-28", { hasIban: true })).toEqual([])
+    expect(iban("2026-03-28", { payoutMonths: [null] })).toEqual([])
+    expect(iban("2026-09-28", { payoutMonths: [7] })).toEqual([])
   })
 })

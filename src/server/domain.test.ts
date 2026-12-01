@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  normalizeIban,
   DomainError,
   assertCanAssign,
   assertCanReserve,
@@ -322,5 +323,21 @@ describe("planSlotChanges", () => {
       drop: ["a", "b", "c"],
       add: [],
     })
+  })
+})
+
+describe("normalizeIban", () => {
+  const ok = "SA6936000000001234567890"
+  test("accepts a valid Saudi IBAN as typed", () => {
+    expect(normalizeIban(ok)).toBe(ok)
+    expect(normalizeIban("sa69 3600 0000 0012 3456 7890")).toBe(ok)
+    expect(normalizeIban("SA69-3600-0000-0012-3456-7890")).toBe(ok)
+    expect(normalizeIban("SA٦٩36000000001234567890")).toBe(ok)
+  })
+  test("rejects a bad checksum, length or country", () => {
+    expect(() => normalizeIban("SA6936000000001234567891")).toThrow()
+    expect(() => normalizeIban("SA693600000000123456789")).toThrow()
+    expect(() => normalizeIban("AE070331234567890123456")).toThrow()
+    expect(() => normalizeIban("")).toThrow()
   })
 })

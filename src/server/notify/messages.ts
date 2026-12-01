@@ -20,6 +20,10 @@ export interface MessageData {
   monthsCount: number | null
   /** Calendar month ("YYYY-MM") a reminder or payout is about. */
   month: string | null
+  /** Circle month number (1-based) a reminder is about. */
+  monthIndex: number | null
+  /** Manager's IBAN members transfer to (payment reminders), when set. */
+  payIban: string | null
   /** Review note (rejections). */
   note: string | null
   /** Page in the web app, or null when BETTER_AUTH_URL is not set. */
@@ -29,6 +33,11 @@ export interface MessageData {
 function sar(locale: NotificationLocale, n: number | null): string {
   const value = new Intl.NumberFormat("en-US").format(n ?? 0)
   return locale === "ar" ? `${value} ر.س` : `SAR ${value}`
+}
+
+function ibanLine(locale: NotificationLocale, iban: string | null) {
+  if (!iban) return null
+  return locale === "ar" ? `رقم حساب الآيبان: ${iban}` : `IBAN: ${iban}`
 }
 
 function withLink(
@@ -144,17 +153,25 @@ const renderers: Record<NotificationEventType, Renderer> = {
       d.link,
       OPEN
     ),
+  // Arabic follows the manager's own monthly message.
   reminder_window_open: (l, d) =>
     withLink(
       l,
-      [
-        l === "ar"
-          ? `فتح باب دفع شهر ${d.month} في «${d.circleName}»`
-          : `Payment for ${d.month} in "${d.circleName}" is now open`,
-        l === "ar"
-          ? `المستحق: ${sar(l, d.amount)} (حتى يوم ${COLLECTION_CLOSES_DAY})`
-          : `Due: ${sar(l, d.amount)} (until the ${COLLECTION_CLOSES_DAY}th)`,
-      ],
+      l === "ar"
+        ? [
+            "بسم الله الرحمن الرحيم",
+            "السلام عليكم",
+            "",
+            `حان وقت تسليم الجمعية للشهر #${d.monthIndex} (${d.month}) في «${d.circleName}»`,
+            `المستحق: ${sar(l, d.amount)} (حتى يوم ${COLLECTION_CLOSES_DAY})`,
+            d.payIban ? "" : null,
+            ibanLine(l, d.payIban),
+          ]
+        : [
+            `Payment for month #${d.monthIndex} (${d.month}) in "${d.circleName}" is now open`,
+            `Due: ${sar(l, d.amount)} (until the ${COLLECTION_CLOSES_DAY}th)`,
+            ibanLine(l, d.payIban),
+          ],
       d.link,
       OPEN
     ),
@@ -168,6 +185,7 @@ const renderers: Record<NotificationEventType, Renderer> = {
         l === "ar"
           ? `المستحق: ${sar(l, d.amount)} (آخر يوم: ${COLLECTION_CLOSES_DAY})`
           : `Due: ${sar(l, d.amount)} (last day: the ${COLLECTION_CLOSES_DAY}th)`,
+        ibanLine(l, d.payIban),
       ],
       d.link,
       OPEN
@@ -182,9 +200,24 @@ const renderers: Record<NotificationEventType, Renderer> = {
         l === "ar"
           ? `المتبقي: ${sar(l, d.amount)}. يرجى السداد في أقرب وقت.`
           : `Remaining: ${sar(l, d.amount)}. Please pay as soon as you can.`,
+        ibanLine(l, d.payIban),
       ],
       d.link,
       OPEN
+    ),
+  reminder_iban_missing: (l, d) =>
+    withLink(
+      l,
+      [
+        l === "ar"
+          ? `اقترب شهر استلامك في «${d.circleName}» (${d.month}) 🎉`
+          : `Your payout month in "${d.circleName}" is coming up (${d.month}) 🎉`,
+        l === "ar"
+          ? "أضف رقم الآيبان في حسابك ليتم تحويل المبلغ إليك."
+          : "Add your IBAN to your account so the payout can be sent.",
+      ],
+      d.link,
+      { ar: "إضافة الآيبان", en: "Add IBAN" }
     ),
 }
 

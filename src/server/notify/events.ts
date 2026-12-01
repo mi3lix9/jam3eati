@@ -23,6 +23,8 @@ export type NotificationEvent =
   | { type: "reminder_window_closing"; membershipId: string; month: number }
   /** Scheduled: the window for `month` closed and it is still unpaid. */
   | { type: "reminder_overdue"; membershipId: string; month: number }
+  /** Scheduled: `month` is this member's payout month and they have no IBAN yet. */
+  | { type: "reminder_iban_missing"; membershipId: string; month: number }
 
 export type NotificationEventType = NotificationEvent["type"]
 
