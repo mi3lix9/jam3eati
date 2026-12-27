@@ -72,8 +72,14 @@ const ar = {
     "يُحوَّل لك مبلغ الجمعية على هذا الحساب في شهر استلامك.",
   "member.account.ibanHintAdmin":
     "يظهر في رسائل التذكير الشهرية ليحوّل الأعضاء عليه.",
-  "member.account.ibanSaved": "تم حفظ رقم الآيبان",
-  "member.account.ibanRemoved": "تم حذف رقم الآيبان",
+  "member.account.bankTitle": "الحساب البنكي",
+  "member.account.bankName": "اسم البنك",
+  "member.account.bankNameHint":
+    "نتعرّف عليه من الآيبان. اكتب الاسم فقط إذا أردت تغييره.",
+  "member.account.bankNameUnknown":
+    "لم نتعرّف على البنك من الآيبان. اكتب اسمه هنا.",
+  "member.account.ibanSaved": "تم حفظ الحساب البنكي",
+  "member.account.ibanRemoved": "تم حذف الحساب البنكي",
   "member.account.changePassword": "تغيير كلمة المرور",
   "member.account.currentPassword": "كلمة المرور الحالية",
   "member.account.newPassword": "كلمة المرور الجديدة",
@@ -214,8 +220,14 @@ const en: Record<keyof typeof ar, string> = {
     "Your payout is transferred to this account in your payout month.",
   "member.account.ibanHintAdmin":
     "Shown in the monthly reminders so members transfer to it.",
-  "member.account.ibanSaved": "IBAN saved",
-  "member.account.ibanRemoved": "IBAN removed",
+  "member.account.bankTitle": "Bank account",
+  "member.account.bankName": "Bank name",
+  "member.account.bankNameHint":
+    "Detected from the IBAN. Type a name only to change it.",
+  "member.account.bankNameUnknown":
+    "We couldn't tell the bank from this IBAN. Type its name here.",
+  "member.account.ibanSaved": "Bank account saved",
+  "member.account.ibanRemoved": "Bank account removed",
   "member.account.changePassword": "Change password",
   "member.account.currentPassword": "Current password",
   "member.account.newPassword": "New password",

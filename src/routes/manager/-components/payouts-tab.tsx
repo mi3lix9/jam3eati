@@ -26,8 +26,9 @@ import {
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { useFormatMoney, useFormatMonth, useT } from "@/i18n"
+import { useFormatMoney, useFormatMonth, useLocale, useT } from "@/i18n"
 import { errorMessage } from "@/lib/error-message"
+import { bankLabel } from "@/lib/saudi-banks"
 import { calendarMonth } from "@/server/domain"
 import type { CircleDetail, CircleShare } from "@/server/manager/circles"
 import { markPayoutSent } from "@/server/manager/circles"
@@ -87,6 +88,7 @@ function PayoutMonth({
   shares: CircleShare[]
 }) {
   const t = useT()
+  const locale = useLocale()
   const formatMonth = useFormatMonth()
   const formatMoney = useFormatMoney()
   const formatDate = useFormatDate()
@@ -122,8 +124,13 @@ function PayoutMonth({
           >
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="font-medium">{s.memberName}</span>
-              {s.iban ? (
-                <IbanCopy iban={s.iban} />
+              {s.bankAccount ? (
+                <>
+                  <span className="text-sm text-muted-foreground">
+                    {bankLabel(s.bankAccount, locale)}
+                  </span>
+                  <IbanCopy iban={s.bankAccount.iban} />
+                </>
               ) : (
                 !s.payout && (
                   <span className="text-sm text-amber-700 dark:text-amber-400">

@@ -29,6 +29,13 @@
       "when": 1796150125166,
       "tag": "0003_bank_account",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798355565509,
+      "tag": "0004_bank_name",
+      "breakpoints": true
     }
   ]
 }

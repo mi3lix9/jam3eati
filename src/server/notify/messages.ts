@@ -4,6 +4,8 @@
  * loads the data and picks the locale.
  */
 import type { NotificationLocale } from "@/db/schema"
+import { bankLabel } from "@/lib/saudi-banks"
+import type { BankAccount } from "@/lib/saudi-banks"
 import { COLLECTION_CLOSES_DAY } from "@/server/domain"
 import type { NotificationEventType } from "./events"
 
@@ -22,8 +24,8 @@ export interface MessageData {
   month: string | null
   /** Circle month number (1-based) a reminder is about. */
   monthIndex: number | null
-  /** Manager's IBAN members transfer to (payment reminders), when set. */
-  payIban: string | null
+  /** Manager's account members transfer to (payment reminders), when set. */
+  payTo: BankAccount | null
   /** Review note (rejections). */
   note: string | null
   /** Page in the web app, or null when BETTER_AUTH_URL is not set. */
@@ -35,9 +37,22 @@ function sar(locale: NotificationLocale, n: number | null): string {
   return locale === "ar" ? `${value} ر.س` : `SAR ${value}`
 }
 
-function ibanLine(locale: NotificationLocale, iban: string | null) {
-  if (!iban) return null
-  return locale === "ar" ? `رقم حساب الآيبان: ${iban}` : `IBAN: ${iban}`
+/** Bank name (when known) and IBAN to transfer to. */
+function payToLines(
+  locale: NotificationLocale,
+  account: BankAccount | null
+): string[] {
+  if (!account) return []
+  const bank = bankLabel(account, locale)
+  const lines = bank
+    ? [locale === "ar" ? `البنك: ${bank}` : `Bank: ${bank}`]
+    : []
+  lines.push(
+    locale === "ar"
+      ? `رقم حساب الآيبان: ${account.iban}`
+      : `IBAN: ${account.iban}`
+  )
+  return lines
 }
 
 function withLink(
@@ -164,13 +179,13 @@ const renderers: Record<NotificationEventType, Renderer> = {
             "",
             `حان وقت تسليم الجمعية للشهر #${d.monthIndex} (${d.month}) في «${d.circleName}»`,
             `المستحق: ${sar(l, d.amount)} (حتى يوم ${COLLECTION_CLOSES_DAY})`,
-            d.payIban ? "" : null,
-            ibanLine(l, d.payIban),
+            d.payTo ? "" : null,
+            ...payToLines(l, d.payTo),
           ]
         : [
             `Payment for month #${d.monthIndex} (${d.month}) in "${d.circleName}" is now open`,
             `Due: ${sar(l, d.amount)} (until the ${COLLECTION_CLOSES_DAY}th)`,
-            ibanLine(l, d.payIban),
+            ...payToLines(l, d.payTo),
           ],
       d.link,
       OPEN
@@ -185,7 +200,7 @@ const renderers: Record<NotificationEventType, Renderer> = {
         l === "ar"
           ? `المستحق: ${sar(l, d.amount)} (آخر يوم: ${COLLECTION_CLOSES_DAY})`
           : `Due: ${sar(l, d.amount)} (last day: the ${COLLECTION_CLOSES_DAY}th)`,
-        ibanLine(l, d.payIban),
+        ...payToLines(l, d.payTo),
       ],
       d.link,
       OPEN
@@ -200,7 +215,7 @@ const renderers: Record<NotificationEventType, Renderer> = {
         l === "ar"
           ? `المتبقي: ${sar(l, d.amount)}. يرجى السداد في أقرب وقت.`
           : `Remaining: ${sar(l, d.amount)}. Please pay as soon as you can.`,
-        ibanLine(l, d.payIban),
+        ...payToLines(l, d.payTo),
       ],
       d.link,
       OPEN

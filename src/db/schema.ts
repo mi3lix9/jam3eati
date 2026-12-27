@@ -251,8 +251,8 @@ export const notificationSettings = sqliteTable("notification_settings", {
 })
 
 /**
- * Where a user receives money: their IBAN. Members get payouts there; the
- * manager's IBAN goes into the monthly payment reminders. No row = not set.
+ * Where a user receives money: their IBAN and bank. Members get payouts there;
+ * the manager's go into the monthly payment reminders. No row = not set.
  */
 export const bankAccount = sqliteTable("bank_account", {
   userId: text("user_id")
@@ -260,6 +260,8 @@ export const bankAccount = sqliteTable("bank_account", {
     .references(() => user.id, { onDelete: "cascade" }),
   /** Canonical "SA" + 22 digits (normalizeIban). */
   iban: text("iban").notNull(),
+  /** Name the user typed; null = detected from the IBAN (detectBank). */
+  bankName: text("bank_name"),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 })
 

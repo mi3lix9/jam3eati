@@ -15,22 +15,25 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import { useT } from "@/i18n"
+import { useLocale, useT } from "@/i18n"
 import { authClient } from "@/lib/auth-client"
-import { getMyIban, updateMyIban } from "@/server/account/bank"
+import { getMyBankAccount, updateMyBankAccount } from "@/server/account/bank"
 import { getMyNotificationSettings } from "@/server/account/notifications"
 import { errorMessage } from "@/lib/error-message"
+import { detectBank } from "@/lib/saudi-banks"
+import type { BankAccount } from "@/lib/saudi-banks"
+import { normalizeIban } from "@/server/domain"
 
 /** Matches emailAndPassword.minPasswordLength in src/lib/auth.ts. */
 const MIN_PASSWORD_LENGTH = 6
 
 export const Route = createFileRoute("/me/account")({
   loader: async () => {
-    const [notifications, bank] = await Promise.all([
+    const [notifications, bankAccount] = await Promise.all([
       getMyNotificationSettings(),
-      getMyIban(),
+      getMyBankAccount(),
     ])
-    return { notifications, iban: bank.iban }
+    return { notifications, bankAccount }
   },
   component: AccountPage,
 })
@@ -38,7 +41,8 @@ export const Route = createFileRoute("/me/account")({
 function AccountPage() {
   const t = useT()
   const { user } = Route.useRouteContext()
-  const { notifications: notificationSettings, iban } = Route.useLoaderData()
+  const { notifications: notificationSettings, bankAccount } =
+    Route.useLoaderData()
   const [error, setError] = useState<
     | "member.account.mismatch"
     | "member.account.tooShort"
@@ -103,7 +107,11 @@ function AccountPage() {
           </dl>
         </CardContent>
       </Card>
-      <IbanCard iban={iban} isAdmin={user.role === "admin"} />
+      <BankAccountCard
+        key={`${bankAccount?.iban}|${bankAccount?.bankName}`}
+        account={bankAccount}
+        isAdmin={user.role === "admin"}
+      />
       <NotificationSettings settings={notificationSettings} />
       {user.role === "admin" && (
         <IntegrationsStatus
@@ -172,30 +180,41 @@ function AccountPage() {
   )
 }
 
-function IbanCard({
-  iban,
+/** Canonical form of a complete, valid IBAN; null while it is being typed. */
+function validIban(input: string): string | null {
+  try {
+    return normalizeIban(input)
+  } catch {
+    return null
+  }
+}
+
+function BankAccountCard({
+  account,
   isAdmin,
 }: {
-  iban: string | null
+  account: BankAccount | null
   isAdmin: boolean
 }) {
   const t = useT()
+  const locale = useLocale()
   const router = useRouter()
   const hydrated = useHydrated()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [iban, setIban] = useState(account?.iban ?? "")
+  const [bankName, setBankName] = useState(account?.bankName ?? "")
+  const complete = validIban(iban)
+  const detected = complete && detectBank(complete, locale)
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const value = String(new FormData(event.currentTarget).get("iban") ?? "")
     setPending(true)
     setError(null)
     try {
-      const saved = await updateMyIban({ data: { iban: value } })
+      const saved = await updateMyBankAccount({ data: { iban, bankName } })
       toast.success(
-        t(
-          saved.iban ? "member.account.ibanSaved" : "member.account.ibanRemoved"
-        )
+        t(saved ? "member.account.ibanSaved" : "member.account.ibanRemoved")
       )
       await router.invalidate()
     } catch (err) {
@@ -208,20 +227,23 @@ function IbanCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("member.account.iban")}</CardTitle>
+        <CardTitle>{t("member.account.bankTitle")}</CardTitle>
       </CardHeader>
       <CardContent>
         <form method="post" onSubmit={onSubmit}>
           <FieldGroup>
             <Field data-invalid={error ? true : undefined}>
-              <FieldLabel htmlFor="iban" className="sr-only">
-                {t("member.account.iban")}
-              </FieldLabel>
+              <FieldLabel htmlFor="iban">{t("member.account.iban")}</FieldLabel>
               <Input
-                key={iban ?? ""}
                 id="iban"
                 name="iban"
-                defaultValue={iban ?? ""}
+                value={iban}
+                onChange={(event) => {
+                  const next = event.target.value
+                  // A typed name belongs to the previous IBAN's bank.
+                  if (complete && validIban(next) !== complete) setBankName("")
+                  setIban(next)
+                }}
                 placeholder="SA00 0000 0000 0000 0000 0000"
                 autoComplete="off"
                 spellCheck={false}
@@ -236,6 +258,27 @@ function IbanCard({
                 )}
               </FieldDescription>
               {error && <FieldError>{error}</FieldError>}
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="bankName">
+                {t("member.account.bankName")}
+              </FieldLabel>
+              <Input
+                id="bankName"
+                name="bankName"
+                value={bankName}
+                onChange={(event) => setBankName(event.target.value)}
+                placeholder={detected ?? undefined}
+                maxLength={60}
+                autoComplete="off"
+              />
+              <FieldDescription>
+                {t(
+                  complete && !detected
+                    ? "member.account.bankNameUnknown"
+                    : "member.account.bankNameHint"
+                )}
+              </FieldDescription>
             </Field>
             <Button type="submit" size="lg" disabled={pending || !hydrated}>
               {pending && <Spinner />}

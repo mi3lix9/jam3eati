@@ -1,0 +1,1 @@
+ALTER TABLE `bank_account` ADD `bank_name` text;

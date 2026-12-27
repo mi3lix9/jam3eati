@@ -28,7 +28,8 @@ import type {
   MonthState,
 } from "@/server/domain"
 import { requireUser } from "@/server/guard"
-import { ibansFor } from "@/server/iban"
+import type { BankAccount } from "@/lib/saudi-banks"
+import { bankAccountsFor } from "@/server/iban"
 import { notify } from "@/server/notify"
 import {
   approveMembershipAs,
@@ -90,8 +91,8 @@ export interface CircleShare {
   id: string
   membershipId: string
   memberName: string
-  /** Recipient's IBAN, when they set one. */
-  iban: string | null
+  /** Recipient's bank account, when they set one. */
+  bankAccount: BankAccount | null
   membershipStatus: MembershipStatus
   payoutMonth: number | null
   payout: {
@@ -345,7 +346,7 @@ export const getCircle = createServerFn({ method: "GET" })
         pendingPayments: m.payments.length,
       }
     })
-    const ibans = await ibansFor(memberships.map((m) => m.userId))
+    const accounts = await bankAccountsFor(memberships.map((m) => m.userId))
     const shares: CircleShare[] = memberships.flatMap((m) =>
       [...m.shares]
         .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
@@ -353,7 +354,7 @@ export const getCircle = createServerFn({ method: "GET" })
           id: s.id,
           membershipId: m.id,
           memberName: m.user.name,
-          iban: ibans.get(m.userId) ?? null,
+          bankAccount: accounts.get(m.userId) ?? null,
           membershipStatus: m.status,
           payoutMonth: s.payoutMonth,
           payout: s.payout

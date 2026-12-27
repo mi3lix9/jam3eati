@@ -14,7 +14,8 @@ import {
   normalizeSaudiPhone,
   paidByMonth,
 } from "@/server/domain"
-import { ibansFor } from "@/server/iban"
+import type { BankAccount } from "@/lib/saudi-banks"
+import { bankAccountsFor } from "@/server/iban"
 import { getNotificationSettingsMany } from "@/server/notify/settings"
 import { deliverTelegram } from "@/server/telegram/deliver"
 import { telegramEnabled } from "@/server/telegram/api"
@@ -76,19 +77,19 @@ const membershipWith = {
   allocations: true,
 } as const
 
-/** IBAN members pay into: the earliest-created admin who set one. */
-async function managerIban(): Promise<string | null> {
+/** Account members pay into: the earliest-created admin who set one. */
+async function managerAccount(): Promise<BankAccount | null> {
   const admins = await db
     .select({ id: user.id, banned: user.banned })
     .from(user)
     .where(eq(user.role, "admin"))
     .orderBy(asc(user.createdAt))
-  const ibans = await ibansFor(
+  const accounts = await bankAccountsFor(
     admins.filter((a) => a.banned !== true).map((a) => a.id)
   )
   for (const a of admins) {
-    const iban = ibans.get(a.id)
-    if (iban) return iban
+    const account = accounts.get(a.id)
+    if (account) return account
   }
   return null
 }
@@ -100,7 +101,7 @@ async function load(event: NotificationEvent): Promise<Loaded | null> {
     note: null,
     months: [] as string[],
     monthIndex: null,
-    payIban: null,
+    payTo: null,
   }
   switch (event.type) {
     case "registration_submitted":
@@ -218,8 +219,10 @@ async function load(event: NotificationEvent): Promise<Loaded | null> {
           monthsCount: null,
           month: calendarMonth(m.circle.startMonth, event.month),
           monthIndex: event.month,
-          payIban:
-            event.type === "reminder_iban_missing" ? null : await managerIban(),
+          payTo:
+            event.type === "reminder_iban_missing"
+              ? null
+              : await managerAccount(),
           note: null,
         },
       }

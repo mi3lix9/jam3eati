@@ -27,7 +27,7 @@ import {
   paidByMonth,
 } from "@/server/domain"
 
-import { ibansFor } from "@/server/iban"
+import { bankAccountsFor } from "@/server/iban"
 
 import { dispatch } from "./dispatch"
 import type { NotificationEvent } from "./events"
@@ -134,7 +134,9 @@ async function tick(now: Date): Promise<void> {
       payments: true,
     },
   })
-  const ibans = await ibansFor([...new Set(memberships.map((m) => m.userId))])
+  const accounts = await bankAccountsFor([
+    ...new Set(memberships.map((m) => m.userId)),
+  ])
   for (const m of memberships) {
     if (m.circle.status !== "active" || m.user.banned === true) continue
     try {
@@ -154,7 +156,7 @@ async function tick(now: Date): Promise<void> {
           startMonth: m.circle.startMonth,
           durationMonths: m.circle.durationMonths,
           payoutMonths: m.shares.map((s) => s.payoutMonth),
-          hasIban: ibans.has(m.userId),
+          hasIban: accounts.has(m.userId),
         }),
       ]
       for (const { kind, month } of due) {
