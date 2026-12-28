@@ -274,7 +274,10 @@ export const telegramLinkToken = sqliteTable("telegram_link_token", {
   expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
 })
 
-/** Scheduled reminders already sent: one per membership, circle month and kind. */
+/**
+ * Scheduled reminders already sent: one per membership, circle month, kind and
+ * day (payment reminders repeat daily until paid).
+ */
 export const reminderLog = sqliteTable(
   "reminder_log",
   {
@@ -286,9 +289,13 @@ export const reminderLog = sqliteTable(
     month: integer("month").notNull(),
     /** e.g. "window_open", "window_closing", "overdue". */
     kind: text("kind").notNull(),
+    /** Riyadh day "YYYY-MM-DD"; "" for reminders sent once per month. */
+    day: text("day").notNull().default(""),
     sentAt: createdAt(),
   },
-  (t) => [uniqueIndex("reminder_log_uq").on(t.membershipId, t.month, t.kind)]
+  (t) => [
+    uniqueIndex("reminder_log_uq").on(t.membershipId, t.month, t.kind, t.day),
+  ]
 )
 
 export const notificationSettingsRelations = relations(

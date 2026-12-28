@@ -107,8 +107,8 @@ picks channels and language under **Account → Notifications**. Both channels
 are optional: without their settings the app runs as before.
 
 A second container, `worker` (same image, `bun dist/worker.js`), runs the
-Telegram bot (long polling, so no webhook or open port) and the hourly-ish
-payment reminders. It shares the data volume with the app; SQLite runs in
+Telegram bot (long polling, so no webhook or open port) and the
+payment reminders: daily at 10:00 Riyadh time until the member pays. It shares the data volume with the app; SQLite runs in
 WAL mode with a busy timeout so both can write.
 
 ### WhatsApp (OpenWA)

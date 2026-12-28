@@ -1,9 +1,11 @@
 /**
  * Scheduled payment reminders. Runs in the worker process (scripts/worker.ts):
- * every 15 minutes it checks each approved membership of an active circle and
- * emits at most one reminder_* event for the circle month being collected,
- * deduplicated through the reminder_log table (one row per membership, month
- * and kind), so restarts and overlapping ticks never send twice.
+ * every day at 10:00 Riyadh time it checks each approved membership of an
+ * active circle and sends a payment reminder for the circle month being
+ * collected, repeated daily until that month is covered. It keeps checking
+ * every 15 minutes until 14:00, so a gateway outage at 10:00 only delays the
+ * reminder. The reminder_log table (one row per membership, month, kind and
+ * day) guarantees restarts and overlapping ticks never send twice.
  *
  * Rules, on the Riyadh calendar (window = 27th → 5th, see domain.ts):
  * - window_open:    27th–2nd, month not fully covered
@@ -11,6 +13,7 @@
  * - overdue:        6th–26th, for the month whose window just closed
  * - iban_missing:   from the 27th, when the month being collected is one of
  *                   the member's payout months and they have no IBAN
+ *                   (sent once per month, not daily)
  * "Covered" counts approved allocations plus pending payments (already paid,
  * awaiting review). Only the current collection month is ever considered, so
  * the first deploy does not replay old reminders.
@@ -35,6 +38,9 @@ import type { NotificationEvent } from "./events"
 const TICK_MS = 15 * 60_000
 const FIRST_TICK_MS = 10_000
 const RIYADH_OFFSET_MS = 3 * 60 * 60 * 1000
+/** Riyadh hours between which reminders go out: [from, until). */
+const SEND_FROM_HOUR = 10
+const SEND_UNTIL_HOUR = 14
 /** The "closing soon" reminder starts this many days before the last day. */
 const CLOSING_DAYS_BEFORE = 2
 
@@ -111,6 +117,26 @@ export function ibanReminders(input: {
     : []
 }
 
+/** Whether reminders may go out at `now` (10:00–14:00 Riyadh). Pure. */
+export function inSendingHours(now: Date): boolean {
+  const hour = new Date(now.getTime() + RIYADH_OFFSET_MS).getUTCHours()
+  return hour >= SEND_FROM_HOUR && hour < SEND_UNTIL_HOUR
+}
+
+/**
+ * reminder_log.day for a reminder: the Riyadh day for payment reminders (so
+ * they repeat daily), "" for the once-a-month IBAN request. Pure.
+ */
+export function reminderDay(kind: ReminderKind, now: Date): string {
+  if (kind === "iban_missing") return ""
+  return new Date(now.getTime() + RIYADH_OFFSET_MS).toISOString().slice(0, 10)
+}
+
+/** Milliseconds until the next quarter hour, so a tick lands on 10:00. Pure. */
+export function msToNextTick(now: Date): number {
+  return TICK_MS - (now.getTime() % TICK_MS)
+}
+
 function toEvent(
   kind: ReminderKind,
   membershipId: string,
@@ -124,6 +150,7 @@ function toEvent(
 }
 
 async function tick(now: Date): Promise<void> {
+  if (!inSendingHours(now)) return
   const memberships = await db.query.membership.findMany({
     where: (t) => eq(t.status, "approved"),
     with: {
@@ -162,7 +189,12 @@ async function tick(now: Date): Promise<void> {
       for (const { kind, month } of due) {
         const inserted = await db
           .insert(reminderLog)
-          .values({ membershipId: m.id, month, kind })
+          .values({
+            membershipId: m.id,
+            month,
+            kind,
+            day: reminderDay(kind, now),
+          })
           .onConflictDoNothing()
           .returning({ id: reminderLog.id })
         if (inserted.length === 0) continue
@@ -201,6 +233,6 @@ export async function startReminders(signal: AbortSignal): Promise<void> {
     } catch (error) {
       console.error("reminders: tick failed", error)
     }
-    await sleep(TICK_MS, signal)
+    await sleep(msToNextTick(new Date()), signal)
   }
 }

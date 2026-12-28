@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test"
 
-import { dueReminders, ibanReminders } from "./reminders"
+import {
+  dueReminders,
+  ibanReminders,
+  inSendingHours,
+  msToNextTick,
+  reminderDay,
+} from "./reminders"
 
 // Circle starts 2026-03: month 1 is collected 27 Feb → 5 Mar. Times are Riyadh noon.
 const at = (iso: string) => new Date(`${iso}T12:00:00+03:00`)
@@ -101,5 +107,33 @@ describe("ibanReminders", () => {
     expect(iban("2026-03-28", { hasIban: true })).toEqual([])
     expect(iban("2026-03-28", { payoutMonths: [null] })).toEqual([])
     expect(iban("2026-09-28", { payoutMonths: [7] })).toEqual([])
+  })
+})
+
+describe("daily schedule", () => {
+  const riyadh = (iso: string) => new Date(`${iso}+03:00`)
+
+  test("sends from 10:00 until 14:00 Riyadh only", () => {
+    expect(inSendingHours(riyadh("2026-03-01T00:05:00"))).toBe(false)
+    expect(inSendingHours(riyadh("2026-03-01T09:59:59"))).toBe(false)
+    expect(inSendingHours(riyadh("2026-03-01T10:00:00"))).toBe(true)
+    expect(inSendingHours(riyadh("2026-03-01T13:59:59"))).toBe(true)
+    expect(inSendingHours(riyadh("2026-03-01T14:00:00"))).toBe(false)
+  })
+
+  test("payment reminders repeat each day, the IBAN request does not", () => {
+    const first = riyadh("2026-03-01T10:00:00")
+    const later = riyadh("2026-03-01T13:45:00")
+    const next = riyadh("2026-03-02T10:00:00")
+    expect(reminderDay("window_open", first)).toBe("2026-03-01")
+    expect(reminderDay("window_open", later)).toBe("2026-03-01")
+    expect(reminderDay("window_open", next)).toBe("2026-03-02")
+    expect(reminderDay("iban_missing", first)).toBe("")
+    expect(reminderDay("iban_missing", next)).toBe("")
+  })
+
+  test("ticks land on quarter hours", () => {
+    expect(msToNextTick(riyadh("2026-03-01T09:52:00"))).toBe(8 * 60_000)
+    expect(msToNextTick(riyadh("2026-03-01T10:00:00"))).toBe(15 * 60_000)
   })
 })

@@ -36,6 +36,13 @@
       "when": 1798355565509,
       "tag": "0004_bank_name",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798467231067,
+      "tag": "0005_reminder_day",
+      "breakpoints": true
     }
   ]
 }
