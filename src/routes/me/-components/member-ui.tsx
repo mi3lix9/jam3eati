@@ -34,7 +34,7 @@ import { Spinner } from "@/components/ui/spinner"
 import type { PaymentStatus } from "@/db/schema"
 import { useFormatDate, useFormatMoney, useFormatMonth, useT } from "@/i18n"
 import { errorMessage } from "@/lib/error-message"
-import type { MemberCircle, MemberMonth } from "@/server/member/circles"
+import type { MemberCircle } from "@/server/member/circles"
 import { submitPayment } from "@/server/member/circles"
 import type { MonthState } from "@/server/domain"
 
@@ -75,40 +75,6 @@ export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
   )
 }
 
-/** One cell per circle month, coloured by state; the current month is ringed. */
-export function MonthStrip({
-  months,
-  currentMonth,
-}: {
-  months: MemberMonth[]
-  currentMonth: number
-}) {
-  const t = useT()
-  const formatMonth = useFormatMonth()
-  return (
-    <ol
-      className="grid gap-1"
-      style={{
-        gridTemplateColumns: `repeat(${Math.min(months.length, 12)}, minmax(0, 1fr))`,
-      }}
-    >
-      {months.map((m) => (
-        <li
-          key={m.month}
-          title={`${formatMonth(m.calendarMonth)} · ${t(`month.${m.state}`)}`}
-          className={cn(
-            "flex h-7 items-center justify-center rounded-md text-[0.7rem] font-medium tabular-nums",
-            monthStateClass[m.state],
-            m.month === currentMonth && "ring-2 ring-foreground ring-offset-1"
-          )}
-        >
-          {m.month}
-        </li>
-      ))}
-    </ol>
-  )
-}
-
 /**
  * "Upload transfer receipt" button + dialog; disabled when nothing is left to
  * submit. Starts at the months owed now (overdue + due), at least one.
@@ -116,10 +82,15 @@ export function MonthStrip({
 export function PayDialog({
   circle,
   size = "lg",
+  variant = "default",
+  label,
   className,
 }: {
   circle: MemberCircle
   size?: "default" | "lg"
+  variant?: "default" | "secondary"
+  /** Button text; defaults to "send the transfer receipt". */
+  label?: string
   className?: string
 }) {
   const t = useT()
@@ -175,9 +146,14 @@ export function PayDialog({
   return (
     <Dialog open={open} onOpenChange={reset}>
       <DialogTrigger asChild>
-        <Button size={size} className={className} disabled={disabled}>
+        <Button
+          size={size}
+          variant={variant}
+          className={className}
+          disabled={disabled}
+        >
           <ReceiptIcon />
-          {t("member.pay.button")}
+          {label ?? t("member.pay.button")}
         </Button>
       </DialogTrigger>
       <DialogContent>

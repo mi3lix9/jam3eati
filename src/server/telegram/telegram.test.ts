@@ -29,6 +29,7 @@ function circle(over: Partial<MemberCircle> = {}): MemberCircle {
     slotsPerMonth: 1,
     shareCount: 2,
     monthlyDue: 1000,
+    today: "2026-03-01",
     currentMonth: 3,
     collectionOpen: true,
     months: [],

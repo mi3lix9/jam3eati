@@ -25,6 +25,7 @@ import {
   collectionAt,
   monthStates,
   paidByMonth,
+  riyadhDay,
 } from "@/server/domain"
 import type { MonthState } from "@/server/domain"
 import { notify } from "@/server/notify"
@@ -77,6 +78,8 @@ export interface MemberCircle {
   shareCount: number
   /** shareCount * baseAmount */
   monthlyDue: number
+  /** Riyadh day "YYYY-MM-DD" the data was loaded; countdowns start here. */
+  today: string
   /**
    * Circle month being collected (moves forward on the 27th); <1 before the
    * first window, >durationMonths after the last.
@@ -208,6 +211,7 @@ export function toMemberCircle(row: MembershipRow, now: Date): MemberCircle {
     slotsPerMonth: circle.slotsPerMonth,
     shareCount,
     monthlyDue,
+    today: riyadhDay(now),
     currentMonth: collection.month,
     collectionOpen: collection.open,
     months,
