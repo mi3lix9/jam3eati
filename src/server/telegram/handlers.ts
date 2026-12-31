@@ -11,7 +11,7 @@ import {
 } from "@/server/manager/circles-core"
 import {
   approvePaymentAs,
-  loadPaymentQueue,
+  loadPendingPayments,
   rejectPaymentAs,
 } from "@/server/manager/payments-core"
 import {
@@ -524,19 +524,16 @@ async function sendPending(chatId: string, user: LinkedUser): Promise<void> {
     await send(chatId, s.managersOnly)
     return
   }
-  const [queue, registrations] = await Promise.all([
-    loadPaymentQueue(),
+  const [payments, registrations] = await Promise.all([
+    loadPendingPayments(),
     loadPendingRegistrations(),
   ])
-  if (queue.pending.length === 0 && registrations.length === 0) {
+  if (payments.length === 0 && registrations.length === 0) {
     await send(chatId, s.nothingPending)
     return
   }
-  await send(
-    chatId,
-    s.pendingSummary(queue.pending.length, registrations.length)
-  )
-  for (const p of queue.pending.slice(0, MAX_CARDS)) {
+  await send(chatId, s.pendingSummary(payments.length, registrations.length))
+  for (const p of payments.slice(0, MAX_CARDS)) {
     await sendPaymentCard({
       chatId,
       locale,

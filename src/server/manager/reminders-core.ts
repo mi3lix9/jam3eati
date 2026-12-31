@@ -48,15 +48,16 @@ export async function remindedToday(
 }
 
 /**
- * Reminds the circle's members who owe money; `membershipId` limits it to one.
+ * Reminds the circle's members who owe money; `membershipIds` limits it to
+ * those, e.g. only the late ones.
  * Returns an outcome for each approved membership considered.
  */
 export async function sendManualReminders(input: {
   circleId: string
-  membershipId?: string
+  membershipIds?: string[]
   now: Date
 }): Promise<RemindOutcome[]> {
-  const { circleId, membershipId, now } = input
+  const { circleId, membershipIds, now } = input
   const row = await db.query.circle.findFirst({
     where: (t) => eq(t.id, circleId),
     with: {
@@ -73,9 +74,9 @@ export async function sendManualReminders(input: {
   if (!row) throw new Error("not_found")
   if (row.status !== "active") throw new Error("circle_not_active")
   const targets = row.memberships.filter(
-    (m) => membershipId === undefined || m.id === membershipId
+    (m) => membershipIds === undefined || membershipIds.includes(m.id)
   )
-  if (membershipId !== undefined && targets.length === 0) {
+  if (membershipIds !== undefined && targets.length === 0) {
     throw new Error("not_found")
   }
 

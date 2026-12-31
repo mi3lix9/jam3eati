@@ -7,22 +7,20 @@ import { payment } from "@/db/schema"
 import { requireUser } from "@/server/guard"
 import {
   approvePaymentAs,
-  loadPaymentQueue,
+  loadCirclePayments,
   rejectPaymentAs,
 } from "@/server/manager/payments-core"
-import type { PaymentQueue } from "@/server/manager/payments-core"
+import type { ReviewPayment } from "@/server/manager/payments-core"
 
-export type {
-  PaymentQueue,
-  ReviewPayment,
-} from "@/server/manager/payments-core"
+export type { ReviewPayment } from "@/server/manager/payments-core"
 
-export const listPayments = createServerFn({ method: "GET" }).handler(
-  async (): Promise<PaymentQueue> => {
+/** Pending and reviewed payments of one circle, newest first. */
+export const listCirclePayments = createServerFn({ method: "GET" })
+  .validator(z.object({ circleId: z.string().min(1) }))
+  .handler(async ({ data }): Promise<ReviewPayment[]> => {
     await requireUser({ role: "admin" })
-    return loadPaymentQueue()
-  }
-)
+    return loadCirclePayments(data.circleId)
+  })
 
 export const countPendingPayments = createServerFn({ method: "GET" }).handler(
   async (): Promise<number> => {

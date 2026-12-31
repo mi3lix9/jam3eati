@@ -64,9 +64,12 @@ function appUrl(path: string): string | null {
 
 function linkFor(event: NotificationEvent, l: Loaded, role: string) {
   if (role === "admin") {
-    return event.type === "registration_submitted"
-      ? appUrl(`/manager/circles/${l.circleId}`)
-      : appUrl("/manager/payments")
+    const circle = `/manager/circles/${l.circleId}`
+    return appUrl(
+      event.type === "payment_submitted"
+        ? `${circle}?receipt=${event.paymentId}`
+        : circle
+    )
   }
   if (event.type === "reminder_iban_missing") return appUrl("/me/account")
   return appUrl(`/me/circles/${l.membershipId}`)

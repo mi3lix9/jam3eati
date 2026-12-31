@@ -5,6 +5,7 @@ import {
   DomainError,
   assertCanAssign,
   assertCanReserve,
+  assertCanSwap,
   assertCircleChangeFits,
   assertScheduleComplete,
   assertWithinSlotLimit,
@@ -436,5 +437,37 @@ describe("circleStage", () => {
 
   test("outside the circle's months: collecting", () => {
     expect(circleStage([], [])).toBe("collecting")
+  })
+})
+
+describe("assertCanSwap", () => {
+  const s = (payoutMonth: number | null, paidOut = false) => ({
+    payoutMonth,
+    paidOut,
+  })
+  const code = (fn: () => void) => {
+    try {
+      fn()
+      return "ok"
+    } catch (error) {
+      return (error as Error).message
+    }
+  }
+
+  test("allows two open months, the current one included", () => {
+    expect(code(() => assertCanSwap([s(3), s(5)], 3))).toBe("ok")
+    expect(code(() => assertCanSwap([s(1), s(2)], null))).toBe("ok")
+  })
+
+  test("refuses passed months, sent payouts and shares that cannot trade", () => {
+    expect(code(() => assertCanSwap([s(2), s(5)], 3))).toBe("month_passed")
+    expect(code(() => assertCanSwap([s(5), s(2)], 3))).toBe("month_passed")
+    expect(code(() => assertCanSwap([s(3, true), s(5)], 3))).toBe(
+      "share_paid_out"
+    )
+    expect(code(() => assertCanSwap([s(4), s(4)], 3))).toBe("invalid_input")
+    expect(code(() => assertCanSwap([s(null), s(4)], 3))).toBe(
+      "unassigned_shares"
+    )
   })
 })

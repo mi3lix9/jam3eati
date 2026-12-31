@@ -113,6 +113,7 @@ const ar = {
   "member.account.ibanHintAdmin":
     "يظهر في رسائل التذكير الشهرية ليحوّل الأعضاء عليه.",
   "member.account.bankTitle": "الحساب البنكي",
+  "member.account.notSet": "لم يُضف بعد",
   "member.account.bankName": "اسم البنك",
   "member.account.bankNameHint":
     "نتعرّف عليه من الآيبان. اكتب الاسم فقط إذا أردت تغييره.",
@@ -303,6 +304,7 @@ const en: Record<keyof typeof ar, string> = {
   "member.account.ibanHintAdmin":
     "Shown in the monthly reminders so members transfer to it.",
   "member.account.bankTitle": "Bank account",
+  "member.account.notSet": "Not added yet",
   "member.account.bankName": "Bank name",
   "member.account.bankNameHint":
     "Detected from the IBAN. Type a name only to change it.",

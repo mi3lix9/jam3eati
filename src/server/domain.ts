@@ -43,7 +43,9 @@ export class DomainError extends Error {
       | "too_many_slots"
       | "invalid_phone"
       | "invalid_iban"
-      | "change_conflicts_shares",
+      | "change_conflicts_shares"
+      | "share_paid_out"
+      | "month_passed",
     public readonly detail: string
   ) {
     super(code)
@@ -310,6 +312,32 @@ export function assertCanAssign(
       `Month ${month} already has ${slotsPerMonth} shares`
     )
   }
+}
+
+/**
+ * Throws unless two shares may trade payout months: both have one, they differ,
+ * neither was paid out, and on an active circle neither month has passed.
+ */
+export function assertCanSwap(
+  shares: [
+    { payoutMonth: number | null; paidOut: boolean },
+    { payoutMonth: number | null; paidOut: boolean },
+  ],
+  /** Circle month being collected on an active circle; null for a draft. */
+  currentMonth: number | null
+): void {
+  const [a, b] = shares
+  if (a.payoutMonth === null || b.payoutMonth === null)
+    throw new DomainError("unassigned_shares", "A share has no payout month")
+  if (a.payoutMonth === b.payoutMonth)
+    throw new DomainError("invalid_input", "Both shares are in the same month")
+  if (a.paidOut || b.paidOut)
+    throw new DomainError("share_paid_out", "A share was already paid out")
+  if (
+    currentMonth !== null &&
+    Math.min(a.payoutMonth, b.payoutMonth) < currentMonth
+  )
+    throw new DomainError("month_passed", "A past month cannot change")
 }
 
 /**

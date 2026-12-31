@@ -10,7 +10,12 @@ import { eq } from "drizzle-orm"
 import { db } from "@/db"
 import type { MembershipStatus } from "@/db/schema"
 import { membership, payout, share } from "@/db/schema"
-import { DomainError, plannedDeductions } from "@/server/domain"
+import {
+  DomainError,
+  assertCanSwap,
+  collectionAt,
+  plannedDeductions,
+} from "@/server/domain"
 import { notify } from "@/server/notify"
 import { saveUpload } from "@/server/uploads"
 
@@ -146,6 +151,47 @@ export async function sendPayout(input: {
     return current
   })
   for (const r of rows) notify({ type: "payout_sent", shareId: r.shareId })
+}
+
+/**
+ * Manager action: two shares of one circle trade payout months, the way to
+ * change turns once every month is full.
+ * Errors: not_found, circle_completed, share_paid_out, month_passed,
+ * unassigned_shares, invalid_input.
+ */
+export async function swapShareMonths(input: {
+  shareId: string
+  withShareId: string
+  now: Date
+}): Promise<void> {
+  await db.transaction(async (tx) => {
+    const load = (id: string) =>
+      tx.query.share.findFirst({
+        where: eq(share.id, id),
+        with: { circle: true, payout: { columns: { id: true } } },
+      })
+    const a = await load(input.shareId)
+    const b = await load(input.withShareId)
+    if (!a || !b || a.circleId !== b.circleId) throw new Error("not_found")
+    if (a.circle.status === "completed") throw new Error("circle_completed")
+    assertCanSwap(
+      [
+        { payoutMonth: a.payoutMonth, paidOut: Boolean(a.payout) },
+        { payoutMonth: b.payoutMonth, paidOut: Boolean(b.payout) },
+      ],
+      a.circle.status === "active"
+        ? collectionAt(a.circle.startMonth, input.now).month
+        : null
+    )
+    await tx
+      .update(share)
+      .set({ payoutMonth: b.payoutMonth })
+      .where(eq(share.id, a.id))
+    await tx
+      .update(share)
+      .set({ payoutMonth: a.payoutMonth })
+      .where(eq(share.id, b.id))
+  })
 }
 
 export interface PendingRegistration {
