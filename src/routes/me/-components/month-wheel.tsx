@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router"
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { cn } from "cn"
 
+import { ColorKey } from "@/components/color-key"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -14,10 +15,11 @@ import {
   useLocale,
   useT,
 } from "@/i18n"
-import { memberWheel, waitUnit } from "@/lib/member-wheel"
+import { memberWheel, waitUnit, wheelKey } from "@/lib/member-wheel"
 import type {
   InstallmentState,
   MemberWheel,
+  WheelColor,
   WheelMonth,
 } from "@/lib/member-wheel"
 import { ringSlice } from "@/lib/ring"
@@ -28,7 +30,7 @@ import { PayDialog } from "./member-ui"
 
 const INSTALLMENT_FILL: Record<InstallmentState, string> = {
   paid: "fill-success/55",
-  due: "fill-warning",
+  due: "fill-unpaid",
   overdue: "fill-destructive",
   review: "fill-primary",
   upcoming: "fill-muted",
@@ -36,10 +38,21 @@ const INSTALLMENT_FILL: Record<InstallmentState, string> = {
 
 const INSTALLMENT_BADGE: Record<InstallmentState, string> = {
   paid: "bg-success/15 text-emerald-800 dark:text-success",
-  due: "bg-warning/15 text-amber-800 dark:text-warning",
+  due: "bg-unpaid/15 text-orange-800 dark:text-unpaid",
   overdue: "bg-destructive/15 text-destructive",
   review: "bg-primary/15 text-primary",
   upcoming: "bg-muted text-muted-foreground",
+}
+
+/** Same colors as the slices, for the key's swatches. */
+const SWATCH: Record<WheelColor, string> = {
+  toReceive: "bg-amber-400",
+  received: "bg-success",
+  paid: "bg-success/55",
+  due: "bg-unpaid",
+  overdue: "bg-destructive",
+  review: "bg-primary",
+  upcoming: "bg-muted",
 }
 
 const GOLD_TEXT = "text-amber-700 dark:text-amber-400"
@@ -91,6 +104,20 @@ export function RunningCircle({ circle }: { circle: MemberCircle }) {
             )}
             {t("member.wheel.hint")}
           </p>
+          <ColorKey
+            label={t("common.colorKey")}
+            items={wheelKey(wheel.months).map(({ color, count: n }) => ({
+              id: color,
+              swatch: SWATCH[color],
+              label: t(`member.wheel.key.${color}`),
+              value: count("month", n),
+            }))}
+          />
+          {wheel.months.some((m) => m.turn) && (
+            <p className="text-center text-xs text-balance text-muted-foreground">
+              {t("member.wheel.key.inner")}
+            </p>
+          )}
         </div>
 
         <div className="flex min-w-0 flex-col gap-5">
@@ -99,13 +126,13 @@ export function RunningCircle({ circle }: { circle: MemberCircle }) {
               label={t("member.wheel.paid")}
               value={wheel.paid}
               total={wheel.toPay}
-              className="bg-primary"
+              className="bg-success/55"
             />
             <Meter
               label={t("member.wheel.received")}
               value={wheel.received}
               total={wheel.toReceive}
-              className="bg-amber-400"
+              className="bg-success"
             />
             <div className="flex justify-between gap-3 text-sm">
               <span className="text-muted-foreground">
@@ -228,7 +255,7 @@ function MonthWheel({
                       : m.installment === "paid"
                         ? "fill-foreground"
                         : m.installment === "due"
-                          ? "fill-amber-950"
+                          ? "fill-orange-950"
                           : m.installment === "upcoming"
                             ? "fill-muted-foreground"
                             : "fill-background"

@@ -118,3 +118,28 @@ export function waitUnit(days: number): { unit: "day" | "month"; n: number } {
     ? { unit: "day", n: days }
     : { unit: "month", n: Math.round(days / 30.44) }
 }
+
+/** Colors on the wheel: payout months first, then installments by state. */
+export type WheelColor = "toReceive" | "received" | InstallmentState
+
+/** How many months show each color; only colors present. */
+export function wheelKey(
+  months: WheelMonth[]
+): Array<{ color: WheelColor; count: number }> {
+  const colors: Array<[WheelColor, (m: WheelMonth) => boolean]> = [
+    ["toReceive", (m) => m.turn !== null && !m.turn.received],
+    ["received", (m) => m.turn?.received === true],
+    ...(["paid", "due", "overdue", "review", "upcoming"] as const).map(
+      (state): [WheelColor, (m: WheelMonth) => boolean] => [
+        state,
+        (m) => m.installment === state,
+      ]
+    ),
+  ]
+  return colors
+    .map(([color, matches]) => ({
+      color,
+      count: months.filter(matches).length,
+    }))
+    .filter((entry) => entry.count > 0)
+}

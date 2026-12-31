@@ -51,6 +51,17 @@ export interface CircleOverview {
   members: OverviewMember[]
 }
 
+/** Members and money behind each color of the ring. */
+export interface StandingTotal {
+  standing: MemberStanding
+  members: number
+  /**
+   * late, due: what they owe. review: what their submitted payments cover of
+   * it. paid: received for the month. upcoming: 0.
+   */
+  amount: number
+}
+
 const ORDER: Record<MemberStanding, number> = {
   late: 0,
   due: 1,
@@ -139,4 +150,28 @@ export function circleOverview(
     payoutsCovered: payouts.filter((p) => p.funded === 1).length,
     members,
   }
+}
+
+/** One entry per standing present, in the order the key lists them. */
+export function standingTotals(overview: CircleOverview): StandingTotal[] {
+  return (["paid", "due", "late", "review", "upcoming"] as const).flatMap(
+    (standing) => {
+      const group = overview.members.filter((m) => m.standing === standing)
+      if (group.length === 0) return []
+      const amount = group.reduce((sum, { member, owed }) => {
+        if (standing === "paid") return sum + member.paid[overview.month - 1]
+        if (standing === "upcoming") return sum
+        if (standing !== "review") return sum + owed
+        const unapproved = member.states.reduce(
+          (n, state, i) =>
+            state === "due" || state === "overdue"
+              ? n + Math.max(0, member.monthlyDue - member.paid[i])
+              : n,
+          0
+        )
+        return sum + unapproved
+      }, 0)
+      return [{ standing, members: group.length, amount }]
+    }
+  )
 }

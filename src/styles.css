@@ -28,6 +28,7 @@
     --color-destructive: var(--destructive);
     --color-success: var(--success);
     --color-warning: var(--warning);
+    --color-unpaid: var(--unpaid);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -70,6 +71,8 @@
     --destructive: oklch(0.577 0.215 27.325);
     --success: oklch(0.6 0.13 155);
     --warning: oklch(0.72 0.15 70);
+    /* Installment due now. Kept apart from gold, which only means money to receive. */
+    --unpaid: oklch(0.67 0.18 45);
     --border: oklch(0.92 0.008 190);
     --input: oklch(0.89 0.01 190);
     --ring: oklch(0.6 0.09 186);
@@ -107,6 +110,7 @@
     --destructive: oklch(0.704 0.191 22.216);
     --success: oklch(0.74 0.14 155);
     --warning: oklch(0.8 0.14 75);
+    --unpaid: oklch(0.73 0.17 48);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
     --ring: oklch(0.6 0.09 186);

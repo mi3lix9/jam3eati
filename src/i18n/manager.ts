@@ -231,6 +231,16 @@ const ar = {
   "manager.overview.more": "الحصص والتسجيلات والاستلامات",
   "manager.overview.memberSummary": "{slots} · {amount} شهريًا",
 
+  "manager.overview.key.paid": "سددوا",
+  "manager.overview.key.due": "لم يسددوا هذا الشهر",
+  "manager.overview.key.late": "متأخرون",
+  "manager.overview.key.review": "أرسلوا الإيصال، بانتظار مراجعتك",
+  "manager.overview.key.upcoming": "لم يحن موعد سدادهم",
+  "manager.overview.key.hint": "كل قطعة عضو، وحجمها بعدد حصصه",
+  "manager.overview.key.ready": "الذهبي: مبلغ جاهز في حسابك للمستلم",
+  "manager.overview.key.sent": "الأخضر: تم تحويله",
+  "manager.overview.ready": "جاهز",
+
   "manager.remind.one": "تذكير",
   "manager.remind.done": "تم التذكير",
   "manager.remind.all": "تذكير الجميع ({count})",
@@ -602,6 +612,16 @@ const en: Record<keyof typeof ar, string> = {
   "manager.overview.standing.upcoming": "Not due yet",
   "manager.overview.more": "Slots, registrations and payouts",
   "manager.overview.memberSummary": "{slots} · {amount} a month",
+
+  "manager.overview.key.paid": "Paid",
+  "manager.overview.key.due": "Not paid this month",
+  "manager.overview.key.late": "Late",
+  "manager.overview.key.review": "Sent a receipt, waiting for your review",
+  "manager.overview.key.upcoming": "Not due yet",
+  "manager.overview.key.hint": "Each piece is a member, sized by their slots",
+  "manager.overview.key.ready": "Gold: money ready in your account for them",
+  "manager.overview.key.sent": "Green: already sent",
+  "manager.overview.ready": "Ready",
 
   "manager.remind.one": "Remind",
   "manager.remind.done": "Reminded",

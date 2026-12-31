@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { memberWheel, waitUnit } from "@/lib/member-wheel"
+import { memberWheel, waitUnit, wheelKey } from "@/lib/member-wheel"
 import {
   calendarMonth,
   collectionAt,
@@ -121,4 +121,17 @@ test("waitUnit switches from days to months", () => {
   expect(waitUnit(60)).toEqual({ unit: "day", n: 60 })
   expect(waitUnit(99)).toEqual({ unit: "month", n: 3 })
   expect(waitUnit(339)).toEqual({ unit: "month", n: 11 })
+})
+
+test("wheelKey lists the colors on the wheel, payout months first", () => {
+  const { months } = memberWheel(
+    circle("2027-01-28", { paid: 1, sent: [0, 1] })
+  )
+  expect(wheelKey(months)).toEqual([
+    { color: "toReceive", count: 1 },
+    { color: "received", count: 1 },
+    { color: "paid", count: 1 },
+    { color: "due", count: 1 },
+    { color: "upcoming", count: 10 },
+  ])
 })

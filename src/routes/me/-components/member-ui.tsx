@@ -40,7 +40,7 @@ import type { MonthState } from "@/server/domain"
 
 export const monthStateClass: Record<MonthState, string> = {
   paid: "bg-success text-white dark:text-emerald-950",
-  due: "bg-warning text-amber-950",
+  due: "bg-unpaid text-orange-950",
   overdue: "bg-destructive text-white",
   upcoming: "bg-muted text-muted-foreground",
 }

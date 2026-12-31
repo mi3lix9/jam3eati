@@ -53,6 +53,7 @@ const ar = {
   "auth.invalid": "رقم الجوال أو كلمة المرور غير صحيحة",
   "auth.noAccount":
     "ليس لديك حساب؟ افتح رابط التسجيل الذي أرسله لك مدير الجمعية.",
+  "common.colorKey": "معاني الألوان",
   "common.save": "حفظ",
   "common.cancel": "إلغاء",
   "common.confirm": "تأكيد",
@@ -182,6 +183,7 @@ const en: Record<keyof typeof ar, string> = {
   "auth.invalid": "Wrong phone number or password",
   "auth.noAccount":
     "No account yet? Open the registration link the circle's manager sent you.",
+  "common.colorKey": "What the colors mean",
   "common.save": "Save",
   "common.cancel": "Cancel",
   "common.confirm": "Confirm",

@@ -81,7 +81,7 @@ export function SlotFillBar({
 
 const MONTH_STATE_CLASS: Record<MonthState, string> = {
   paid: "bg-success/15 text-emerald-800 dark:text-success",
-  due: "bg-warning/15 text-amber-800 dark:text-warning",
+  due: "bg-unpaid/15 text-orange-800 dark:text-unpaid",
   overdue: "bg-destructive/15 text-destructive",
   upcoming: "bg-muted text-muted-foreground",
 }

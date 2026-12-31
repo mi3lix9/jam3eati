@@ -11,6 +11,7 @@ import {
 import { cn } from "cn"
 import { toast } from "sonner"
 
+import { ColorKey } from "@/components/color-key"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import {
@@ -23,7 +24,7 @@ import {
   useLocale,
   useT,
 } from "@/i18n"
-import { circleOverview } from "@/lib/circle-overview"
+import { circleOverview, standingTotals } from "@/lib/circle-overview"
 import type {
   CircleOverview,
   MemberStanding,
@@ -40,15 +41,24 @@ import { ConfirmAction } from "./shared"
 
 const RING_CLASS: Record<MemberStanding, string> = {
   late: "fill-destructive",
-  due: "fill-warning",
+  due: "fill-unpaid",
   review: "fill-primary",
   paid: "fill-success",
   upcoming: "fill-muted-foreground/40",
 }
 
+/** Same colors as RING_CLASS, for the key's swatches. */
+const SWATCH_CLASS: Record<MemberStanding, string> = {
+  late: "bg-destructive",
+  due: "bg-unpaid",
+  review: "bg-primary",
+  paid: "bg-success",
+  upcoming: "bg-muted-foreground/40",
+}
+
 const TEXT_CLASS: Record<MemberStanding, string> = {
   late: "text-destructive",
-  due: "text-amber-800 dark:text-warning",
+  due: "text-orange-800 dark:text-unpaid",
   review: "text-primary",
   paid: "text-emerald-800 dark:text-success",
   upcoming: "text-muted-foreground",
@@ -57,6 +67,8 @@ const TEXT_CLASS: Record<MemberStanding, string> = {
 /** Running circle at a glance: money in hand, who still owes, who gets paid. */
 export function CircleOverviewPanel({ detail }: { detail: CircleDetail }) {
   const t = useT()
+  const count = useCount()
+  const formatNumber = useFormatNumber()
   const formatMoney = useFormatMoney()
   const formatMonth = useFormatMonth()
   const [openId, setOpenId] = useState<string | null>(null)
@@ -94,6 +106,24 @@ export function CircleOverviewPanel({ detail }: { detail: CircleDetail }) {
             toggle(id)
           }}
         />
+
+        <div className="flex flex-col gap-2">
+          <ColorKey
+            label={t("common.colorKey")}
+            items={standingTotals(overview).map((group) => ({
+              id: group.standing,
+              swatch: SWATCH_CLASS[group.standing],
+              label: t(`manager.overview.key.${group.standing}`),
+              value:
+                group.amount > 0
+                  ? `${count("member", group.members)} · ${formatNumber(group.amount)}`
+                  : count("member", group.members),
+            }))}
+          />
+          <p className="text-center text-xs text-muted-foreground">
+            {t("manager.overview.key.hint")}
+          </p>
+        </div>
 
         <dl className="grid grid-cols-2">
           <div className="flex flex-col pe-3">
@@ -221,7 +251,7 @@ function WindowStatus({ detail }: { detail: CircleDetail }) {
     )
   }
   return (
-    <span className={cn("text-sm", TEXT_CLASS.due)}>
+    <span className={muted}>
       {daysLeft === 0
         ? t("manager.overview.lastDay")
         : t("manager.overview.daysLeft", { days: count("day", daysLeft) })}
@@ -402,7 +432,7 @@ function MemberList({
 
 const CELL_CLASS: Record<MonthState, string> = {
   paid: "bg-success/15 text-emerald-800 dark:text-success",
-  due: "bg-warning/15 text-amber-800 dark:text-warning",
+  due: "bg-unpaid/15 text-orange-800 dark:text-unpaid",
   overdue: "bg-destructive/15 text-destructive",
   upcoming: "bg-muted text-muted-foreground",
 }
@@ -589,6 +619,20 @@ function PayoutPots({
           </Link>
         </Button>
       </div>
+      <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {payouts.some((p) => !p.share.payout && p.funded > 0) && (
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden className="size-2.5 rounded-full bg-amber-400" />
+            {t("manager.overview.key.ready")}
+          </span>
+        )}
+        {payouts.some((p) => p.share.payout) && (
+          <span className="flex items-center gap-1.5">
+            <span aria-hidden className="size-2.5 rounded-full bg-success" />
+            {t("manager.overview.key.sent")}
+          </span>
+        )}
+      </p>
       <ul className="grid grid-cols-4 gap-2">
         {payouts.map(({ share, amount, funded }) => (
           <li
@@ -614,18 +658,20 @@ function PayoutPots({
                 className={cn("relative", funded >= 0.4 && "text-amber-950")}
               >
                 {funded === 1 ? (
-                  <CheckIcon className="size-5" />
+                  <span className="flex items-center gap-1 text-xs">
+                    <CheckIcon className="size-4" />
+                    {t(
+                      share.payout
+                        ? "manager.payouts.sent"
+                        : "manager.overview.ready"
+                    )}
+                  </span>
                 ) : (
                   formatNumber(Math.round(funded * amount))
                 )}
               </span>
             </div>
             <bdi className="max-w-full break-words">{share.memberName}</bdi>
-            {share.payout && (
-              <span className={TEXT_CLASS.paid}>
-                {t("manager.payouts.sent")}
-              </span>
-            )}
           </li>
         ))}
       </ul>

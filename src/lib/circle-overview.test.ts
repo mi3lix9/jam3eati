@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { circleOverview } from "@/lib/circle-overview"
+import { circleOverview, standingTotals } from "@/lib/circle-overview"
 import {
   collectionAt,
   monthStates,
@@ -173,4 +173,21 @@ describe("circleOverview", () => {
       members: [{ standing: "late", lateSince: 2 }],
     })
   })
+})
+
+test("standingTotals: members and money per color, only those present", () => {
+  const totals = standingTotals(
+    run(feb, [
+      member("paid", feb, { shares: 2, paid: [1, 2] }),
+      member("due", feb, { shares: 3, paid: [1] }),
+      member("late", feb),
+      member("review", feb, { paid: [1], pending: [100] }),
+    ])
+  )
+  expect(totals).toEqual([
+    { standing: "paid", members: 1, amount: 200 },
+    { standing: "due", members: 1, amount: 300 },
+    { standing: "late", members: 1, amount: 200 },
+    { standing: "review", members: 1, amount: 100 },
+  ])
 })
