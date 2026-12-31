@@ -1,5 +1,5 @@
 #!/bin/sh
-# Deploy to production on the services VM over SSH, from any checkout:
+# Deploy to production on the meteor server over SSH, from any checkout:
 # push the current commit to the server's checkout as master, then run
 # scripts/deploy.sh there. Refuses uncommitted changes, like deploy.sh.
 #
@@ -8,8 +8,8 @@
 set -e
 cd "$(dirname "$0")/.."
 
-HOST=${DEPLOY_SSH:-miadmin@192.168.10.2}
-DIR=${DEPLOY_DIR:-/opt/stacks/jam3eati}
+HOST=${DEPLOY_SSH:-mi3lix9@192.168.10.2}
+DIR=${DEPLOY_DIR:-/srv/apps/jam3eati}
 
 if ! git diff --quiet HEAD; then
   echo "Uncommitted changes; commit or stash them before deploying:" >&2

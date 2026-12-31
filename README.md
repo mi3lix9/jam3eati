@@ -55,18 +55,18 @@ that machine in local DNS. If you don't run Traefik, create the network anyway
 The app's port is also bound to `127.0.0.1:${HOST_PORT}` (default 3000) for
 local debugging only.
 
-Production runs on the `services` VM (`miadmin@192.168.10.2`), checked out at
-`/opt/stacks/jam3eati` next to the other stacks. Deploy there over SSH from any
+Production runs on the `meteor` server (`mi3lix9@192.168.10.2`), checked out at
+`/srv/apps/jam3eati` next to the other stacks. Deploy there over SSH from any
 checkout:
 
 ```bash
-bun run deploy:services   # push this commit to services as master, then deploy there
+bun run deploy:services   # push this commit to meteor as master, then deploy there
 ```
 
 It refuses uncommitted changes and rejects a push that isn't a fast-forward of
 the server's `master`. `DEPLOY_SSH` and `DEPLOY_DIR` override the target. Don't
-run `bun run deploy` on another machine: a second copy would fight the services
-VM's DockFlare for the domain.
+run `bun run deploy` on another machine: a second copy would fight
+meteor's DockFlare for the domain.
 
 On the server itself (after committing there), deploy with:
 
@@ -116,8 +116,8 @@ WAL mode with a busy timeout so both can write.
 
 ### WhatsApp (OpenWA)
 
-[OpenWA](https://docs.open-wa.org) runs as its own stack on the services VM in
-`/opt/stacks/openwa` (`rmyndharis/openwa`, data in `./data`). It creates the
+[OpenWA](https://docs.open-wa.org) runs as its own stack on `meteor` in
+`/srv/apps/openwa` (`rmyndharis/openwa`, data in `./data`). It creates the
 Docker network `openwa`; `app` and `worker` join it and call
 `http://openwa:2785/api` directly. Its dashboard is at
 <https://openwa.mi3lix9.com> through Traefik, LAN/tailnet only (IP
@@ -128,7 +128,7 @@ docker exec openwa cat /app/data/.api-key
 ```
 
 The app uses its own operator key limited to the `jam3eati` session
-(`/opt/stacks/openwa/jam3eati-credentials.env`), set in `.env` as
+(`/srv/apps/openwa/jam3eati-credentials.env`), set in `.env` as
 `OPENWA_URL`, `OPENWA_API_KEY` and `OPENWA_SESSION_ID`. Messages go to each
 user's phone number (their username). If the WhatsApp session is logged out,
 re-link it in the dashboard (scan the QR) — the session id stays the same.
@@ -187,7 +187,7 @@ bun run dev:docker     # http://localhost:3001 (DEV_PORT to change)
 | `bun run dev`             | Vite dev server on port 3000                                        |
 | `bun run dev:docker`      | Same, in Docker (`docker-compose.dev.yml`) on port 3001             |
 | `bun run deploy`          | Build and restart production from committed code, on this machine   |
-| `bun run deploy:services` | Push this commit to the services VM and deploy there over SSH       |
+| `bun run deploy:services` | Push this commit to meteor and deploy there over SSH                |
 | `bun run build`           | Production build to `dist/` (client, server, bundled migrations)    |
 | `bun run start`           | Serve the production build on `PORT` (default 3000)                 |
 | `bun run db:generate`     | Generate a migration in `drizzle/` after editing `src/db/schema.ts` |
