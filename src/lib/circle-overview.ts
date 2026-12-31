@@ -1,0 +1,142 @@
+/** Numbers and lists behind the manager's circle overview. Pure. */
+import type {
+  CircleDetail,
+  CircleMember,
+  CircleShare,
+} from "@/server/manager/circles"
+
+/**
+ * - late: owes a month whose window closed
+ * - due: owes the month being collected
+ * - review: a submitted payment covers everything owed; the manager must review
+ * - paid: the focus month is paid and nothing older is owed
+ * - upcoming: the first window has not opened yet
+ */
+export type MemberStanding = "late" | "due" | "review" | "paid" | "upcoming"
+
+export interface OverviewMember {
+  member: CircleMember
+  standing: MemberStanding
+  /** Unpaid through the current month, net of payments waiting for review. */
+  owed: number
+  /** Earliest late month (1-based), null unless standing is "late". */
+  lateSince: number | null
+  /** Payout months of this member's shares, in order, without repeats. */
+  payoutMonths: number[]
+}
+
+export interface OverviewPayout {
+  share: CircleShare
+  amount: number
+  /** 0..1 of `amount` covered by the money in hand; 1 when already sent. */
+  funded: number
+}
+
+export interface CircleOverview {
+  /** The month shown: currentMonth kept inside the circle's months. */
+  month: number
+  /** Approved payments minus payouts sent, for the whole circle. */
+  balance: number
+  /** Received for `month`. */
+  collected: number
+  /** Everything members owe through the current month. */
+  owed: number
+  /** Still to hand over in `month`. */
+  toPayOut: number
+  /** Who gets paid in `month`; sent ones first. */
+  payouts: OverviewPayout[]
+  /** How many of `payouts` are sent or fully covered. */
+  payoutsCovered: number
+  /** Approved members; unpaid first (late, then largest amount), ties as given. */
+  members: OverviewMember[]
+}
+
+const ORDER: Record<MemberStanding, number> = {
+  late: 0,
+  due: 1,
+  review: 2,
+  upcoming: 3,
+  paid: 4,
+}
+
+export function circleOverview(
+  detail: Pick<CircleDetail, "circle" | "currentMonth" | "members" | "shares">
+): CircleOverview {
+  const { circle, currentMonth, shares } = detail
+  const month = Math.min(Math.max(currentMonth, 1), circle.durationMonths)
+  const approved = detail.members.filter((m) => m.status === "approved")
+
+  const members = approved.map((member): OverviewMember => {
+    const unpaid = member.states.flatMap((state, i) =>
+      state === "due" || state === "overdue"
+        ? [
+            {
+              month: i + 1,
+              late: state === "overdue",
+              missing: Math.max(0, member.monthlyDue - member.projectedPaid[i]),
+            },
+          ]
+        : []
+    )
+    const open = unpaid.filter((u) => u.missing > 0)
+    const lateSince = open.find((u) => u.late)?.month ?? null
+    const standing: MemberStanding =
+      lateSince !== null
+        ? "late"
+        : open.length > 0
+          ? "due"
+          : unpaid.length > 0
+            ? "review"
+            : member.states[month - 1] === "paid"
+              ? "paid"
+              : "upcoming"
+    return {
+      member,
+      standing,
+      owed: open.reduce((sum, u) => sum + u.missing, 0),
+      lateSince,
+      payoutMonths: [
+        ...new Set(
+          shares
+            .filter((s) => s.membershipId === member.membershipId)
+            .flatMap((s) => (s.payoutMonth === null ? [] : [s.payoutMonth]))
+        ),
+      ].sort((a, b) => a - b),
+    }
+  })
+  // Ties keep the server's name order. Comparing names again here would differ
+  // between the server's and the browser's collation and break hydration.
+  members.sort(
+    (a, b) => ORDER[a.standing] - ORDER[b.standing] || b.owed - a.owed
+  )
+
+  const received = detail.members.reduce(
+    (sum, m) => sum + m.paid.reduce((n, amount) => n + amount, 0),
+    0
+  )
+  const sent = shares.reduce((sum, s) => sum + (s.payout?.amount ?? 0), 0)
+  const balance = received - sent
+
+  const perShare = circle.baseAmount * circle.durationMonths
+  let left = Math.max(0, balance)
+  const payouts = shares
+    .filter((s) => s.payoutMonth === month)
+    .sort((a, b) => Number(!a.payout) - Number(!b.payout))
+    .map((share): OverviewPayout => {
+      if (share.payout) return { share, amount: share.payout.amount, funded: 1 }
+      const covered = Math.min(perShare, left)
+      left -= covered
+      return { share, amount: perShare, funded: covered / perShare }
+    })
+
+  return {
+    month,
+    balance,
+    collected: approved.reduce((sum, m) => sum + m.paid[month - 1], 0),
+    owed: members.reduce((sum, m) => sum + m.owed, 0),
+    toPayOut: payouts.reduce((n, p) => n + (p.share.payout ? 0 : p.amount), 0),
+    payouts,
+    payoutsCovered: payouts.filter((p) => p.funded === 1).length,
+    members,
+  }
+}

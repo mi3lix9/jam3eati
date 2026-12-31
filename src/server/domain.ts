@@ -439,6 +439,47 @@ export function allocatePayment(input: {
   return result
 }
 
+/**
+ * Approved allocations plus a dry run of submitted, not yet reviewed payments
+ * on top (in order). A pending amount that cannot be allocated is ignored.
+ */
+export function withPendingPayments(input: {
+  allocations: Array<{ month: number; amount: number }>
+  pendingAmounts: number[]
+  monthlyDue: number
+  durationMonths: number
+}): Array<{ month: number; amount: number }> {
+  const { monthlyDue, durationMonths } = input
+  const projected = input.allocations.map((a) => ({ ...a }))
+  for (const amount of input.pendingAmounts) {
+    try {
+      projected.push(
+        ...allocatePayment({
+          amount,
+          monthlyDue,
+          durationMonths,
+          existing: projected,
+        })
+      )
+    } catch {
+      // Unallocatable amount: the manager rejects it on review.
+    }
+  }
+  return projected
+}
+
+/** Riyadh calendar day "YYYY-MM-DD" at `date`. */
+export function riyadhDay(date: Date): string {
+  return new Date(date.getTime() + RIYADH_OFFSET_MS).toISOString().slice(0, 10)
+}
+
+/** Whole days from `now`'s Riyadh day until `isoDay` (0 = today, <0 = past). */
+export function daysUntil(isoDay: string, now: Date): number {
+  return Math.round(
+    (Date.parse(isoDay) - Date.parse(riyadhDay(now))) / 86_400_000
+  )
+}
+
 /** State of each month for one membership (index 0 = month 1). */
 export function monthStates(input: {
   monthlyDue: number

@@ -4,6 +4,7 @@ import {
   dueReminders,
   ibanReminders,
   inSendingHours,
+  manualReminder,
   msToNextTick,
   reminderDay,
 } from "./reminders"
@@ -79,6 +80,28 @@ describe("dueReminders", () => {
   test("outside the circle's months or without shares: nothing", () => {
     expect(run("2026-09-28")).toEqual([]) // month 7 > duration 6
     expect(run("2026-03-04", { monthlyDue: 0 })).toEqual([])
+  })
+})
+
+describe("manualReminder", () => {
+  const manual = (iso: string, over: Partial<typeof base> = {}) =>
+    manualReminder({ ...base, ...over, now: at(iso) })
+
+  test("matches the daily reminder while the circle runs", () => {
+    expect(manual("2026-03-04")).toEqual({ kind: "window_closing", month: 1 })
+    expect(manual("2026-02-20")).toBeNull()
+    expect(manual("2026-03-04", { pendingAmounts: [500] })).toBeNull()
+  })
+
+  test("after the last month: overdue for the earliest unpaid one", () => {
+    const allocations = [1, 2, 3, 4].map((month) => ({ month, amount: 500 }))
+    expect(manual("2026-10-10", { allocations })).toEqual({
+      kind: "overdue",
+      month: 5,
+    })
+    expect(
+      manual("2026-10-10", { allocations, pendingAmounts: [1000] })
+    ).toBeNull()
   })
 })
 

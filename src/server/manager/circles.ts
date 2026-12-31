@@ -18,9 +18,12 @@ import {
   calendarMonth,
   circleCalculator,
   collectionAt,
+  collectionWindow,
+  daysUntil,
   monthStates,
   paidByMonth,
   slotAvailability,
+  withPendingPayments,
 } from "@/server/domain"
 import type {
   CircleCalculation,
@@ -36,6 +39,7 @@ import {
   loadDraftMembership,
   rejectMembershipAs,
 } from "@/server/manager/circles-core"
+import { remindedToday } from "@/server/manager/reminders-core"
 import { saveUpload } from "@/server/uploads"
 
 export interface CircleSummary {
@@ -84,7 +88,11 @@ export interface CircleMember {
   /** Index 0 = month 1. */
   paid: number[]
   states: MonthState[]
+  /** `paid` as it would be if every pending payment were approved. */
+  projectedPaid: number[]
   pendingPayments: number
+  /** The manager already sent this member a reminder today (one a day). */
+  remindedToday: boolean
 }
 
 export interface CircleShare {
@@ -120,6 +128,8 @@ export interface CircleDetail {
   >
   currentMonth: number
   collectionOpen: boolean
+  /** Days until currentMonth's window closes (0 = last day, <0 = closed). */
+  daysLeft: number
   /** Shares of pending + approved memberships. */
   totalShares: number
   /** Same as circle.slotsPerMonth. */
@@ -314,7 +324,7 @@ export const getCircle = createServerFn({ method: "GET" })
             shares: { with: { payout: true } },
             allocations: { columns: { month: true, amount: true } },
             payments: {
-              columns: { id: true },
+              columns: { id: true, amount: true },
               where: (p) => eq(p.status, "pending"),
             },
           },
@@ -322,7 +332,12 @@ export const getCircle = createServerFn({ method: "GET" })
       },
     })
     if (!row) throw new Error("not_found")
-    const collection = collectionAt(row.startMonth, new Date())
+    const now = new Date()
+    const collection = collectionAt(row.startMonth, now)
+    const reminded = await remindedToday(
+      row.memberships.map((m) => m.id),
+      now
+    )
     const memberships = [...row.memberships].sort((a, b) =>
       a.user.name.localeCompare(b.user.name)
     )
@@ -343,7 +358,17 @@ export const getCircle = createServerFn({ method: "GET" })
           collection,
           allocations: m.allocations,
         }),
+        projectedPaid: paidByMonth(
+          withPendingPayments({
+            allocations: m.allocations,
+            pendingAmounts: m.payments.map((p) => p.amount),
+            monthlyDue,
+            durationMonths: row.durationMonths,
+          }),
+          row.durationMonths
+        ),
         pendingPayments: m.payments.length,
+        remindedToday: reminded.has(m.id),
       }
     })
     const accounts = await bankAccountsFor(memberships.map((m) => m.userId))
@@ -401,6 +426,11 @@ export const getCircle = createServerFn({ method: "GET" })
       },
       currentMonth: collection.month,
       collectionOpen: collection.open,
+      daysLeft: daysUntil(
+        collectionWindow(calendarMonth(row.startMonth, collection.month))
+          .closes,
+        now
+      ),
       totalShares: shares.length,
       perMonth: row.slotsPerMonth,
       calculator: circleCalculator(row),

@@ -25,9 +25,10 @@ import { reminderLog } from "@/db/schema"
 import {
   COLLECTION_CLOSES_DAY,
   COLLECTION_OPENS_DAY,
-  allocatePayment,
   collectionAt,
   paidByMonth,
+  riyadhDay,
+  withPendingPayments,
 } from "@/server/domain"
 
 import { bankAccountsFor } from "@/server/iban"
@@ -71,22 +72,7 @@ export function dueReminders(input: {
   const month = collection.month
   if (month < 1 || month > durationMonths) return []
 
-  // Dry-run pending payments on top of approved ones, like the member page.
-  const projected = input.allocations.map((a) => ({ ...a }))
-  for (const amount of input.pendingAmounts) {
-    try {
-      projected.push(
-        ...allocatePayment({
-          amount,
-          monthlyDue,
-          durationMonths,
-          existing: projected,
-        })
-      )
-    } catch {
-      // Unallocatable amount: ignore it rather than suppress reminders.
-    }
-  }
+  const projected = withPendingPayments(input)
   if (paidByMonth(projected, durationMonths)[month - 1] >= monthlyDue) return []
 
   const day = new Date(now.getTime() + RIYADH_OFFSET_MS).getUTCDate()
@@ -96,6 +82,28 @@ export function dueReminders(input: {
     return [{ kind: "window_open", month }]
   }
   return [{ kind: "window_closing", month }]
+}
+
+/**
+ * The payment reminder the manager can send by hand at `now`: the same one the
+ * daily run would send, or, once the last month has closed, an overdue
+ * reminder for the earliest month still unpaid. null = nothing to remind. Pure.
+ */
+export function manualReminder(
+  input: Parameters<typeof dueReminders>[0]
+): DueReminder | null {
+  const daily = dueReminders(input)
+  if (daily.length > 0) return daily[0]
+  const { monthlyDue, durationMonths } = input
+  if (
+    monthlyDue <= 0 ||
+    collectionAt(input.startMonth, input.now).month <= durationMonths
+  ) {
+    return null
+  }
+  const paid = paidByMonth(withPendingPayments(input), durationMonths)
+  const unpaid = paid.findIndex((amount) => amount < monthlyDue)
+  return unpaid === -1 ? null : { kind: "overdue", month: unpaid + 1 }
 }
 
 /**
@@ -129,7 +137,7 @@ export function inSendingHours(now: Date): boolean {
  */
 export function reminderDay(kind: ReminderKind, now: Date): string {
   if (kind === "iban_missing") return ""
-  return new Date(now.getTime() + RIYADH_OFFSET_MS).toISOString().slice(0, 10)
+  return riyadhDay(now)
 }
 
 /** Milliseconds until the next quarter hour, so a tick lands on 10:00. Pure. */
@@ -137,7 +145,7 @@ export function msToNextTick(now: Date): number {
   return TICK_MS - (now.getTime() % TICK_MS)
 }
 
-function toEvent(
+export function toEvent(
   kind: ReminderKind,
   membershipId: string,
   month: number

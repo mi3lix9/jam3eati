@@ -90,7 +90,7 @@ export function useFormatNumber(): (value: number) => string {
   return (value) => format.format(value)
 }
 
-export type CountUnit = "month" | "slot" | "member"
+export type CountUnit = "month" | "slot" | "member" | "day"
 
 /**
  * "12 شهرًا" / "3 حصص" / "حصتان": a number with its noun in the right
@@ -151,6 +151,15 @@ export function useFormatShortMonth(): (yearMonth: string) => string {
   const format = new Intl.DateTimeFormat(intlLocale(locale), {
     month: "short",
     year: "2-digit",
+  })
+  return (yearMonth) => format.format(yearMonthDate(yearMonth))
+}
+
+/** "YYYY-MM" → "أكتوبر" / "Oct", where the year is clear from context. */
+export function useFormatMonthName(): (yearMonth: string) => string {
+  const locale = useLocale()
+  const format = new Intl.DateTimeFormat(intlLocale(locale), {
+    month: "short",
   })
   return (yearMonth) => format.format(yearMonthDate(yearMonth))
 }

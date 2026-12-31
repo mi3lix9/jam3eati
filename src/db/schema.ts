@@ -287,7 +287,7 @@ export const reminderLog = sqliteTable(
       .references(() => membership.id, { onDelete: "cascade" }),
     /** Circle month (1-based) the reminder is about. */
     month: integer("month").notNull(),
-    /** e.g. "window_open", "window_closing", "overdue". */
+    /** e.g. "window_open", "window_closing", "overdue", or "manual" (sent by the manager). */
     kind: text("kind").notNull(),
     /** Riyadh day "YYYY-MM-DD"; "" for reminders sent once per month. */
     day: text("day").notNull().default(""),

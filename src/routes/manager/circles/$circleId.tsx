@@ -1,5 +1,12 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router"
-import { ArrowLeftIcon, ArrowRightIcon, ReceiptIcon } from "lucide-react"
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ReceiptIcon,
+  Settings2Icon,
+} from "lucide-react"
 import { z } from "zod"
 
 import { Badge } from "@/components/ui/badge"
@@ -16,9 +23,11 @@ import {
 } from "@/i18n"
 import { getAppOrigin } from "@/lib/origin"
 import { calendarMonth, collectionWindow } from "@/server/domain"
+import type { CircleDetail } from "@/server/manager/circles"
 import { getCircle, listRegistrations } from "@/server/manager/circles"
 
 import { BoardTab } from "../-components/board-tab"
+import { CircleOverviewPanel } from "../-components/overview"
 import { PayoutsTab } from "../-components/payouts-tab"
 import { RegistrationsTab } from "../-components/registrations-tab"
 import { ShareLinkCard } from "../-components/share-link"
@@ -76,7 +85,9 @@ function CirclePage() {
   const { circle, currentMonth, collectionOpen, calculator } = detail
   const BackIcon = locale === "ar" ? ArrowRightIcon : ArrowLeftIcon
   const draft = circle.status === "draft"
-  const tab: Tab = search.tab ?? (draft ? "registrations" : "board")
+  // A running circle opens on its overview; ?tab= opens the details behind it.
+  if (!draft && !search.tab) return <OverviewPage detail={detail} />
+  const tab: Tab = search.tab ?? "registrations"
   const pendingRegistrations = registrations.filter(
     (r) => r.status === "pending"
   ).length
@@ -111,10 +122,20 @@ function CirclePage() {
   return (
     <div className="flex flex-col gap-4">
       <Button variant="ghost" className="-ms-2 h-10 self-start" asChild>
-        <Link to="/manager">
-          <BackIcon />
-          {t("manager.circles.title")}
-        </Link>
+        {draft ? (
+          <Link to="/manager">
+            <BackIcon />
+            {t("manager.circles.title")}
+          </Link>
+        ) : (
+          <Link
+            to="/manager/circles/$circleId"
+            params={{ circleId: circle.id }}
+          >
+            <BackIcon />
+            {circle.name}
+          </Link>
+        )}
       </Button>
 
       <div className="flex flex-col gap-1.5">
@@ -203,7 +224,11 @@ function CirclePage() {
           <TabsTrigger value="slots" className="h-10 rounded-lg px-2.5">
             {t("manager.tabs.slots")}
           </TabsTrigger>
-          <TabsTrigger value="board" className="h-10 rounded-lg px-2.5">
+          {/* The members × months table needs width; phones use the overview. */}
+          <TabsTrigger
+            value="board"
+            className="hidden h-10 rounded-lg px-2.5 md:inline-flex"
+          >
             {t("manager.tabs.board")}
           </TabsTrigger>
           <TabsTrigger value="payouts" className="h-10 rounded-lg px-2.5">
@@ -223,6 +248,62 @@ function CirclePage() {
           <PayoutsTab detail={detail} />
         </TabsContent>
       </Tabs>
+    </div>
+  )
+}
+
+/** Main page of an active or completed circle. */
+function OverviewPage({ detail }: { detail: CircleDetail }) {
+  const t = useT()
+  const locale = useLocale()
+  const { circle } = detail
+  const BackIcon = locale === "ar" ? ArrowRightIcon : ArrowLeftIcon
+  const NextIcon = locale === "ar" ? ChevronLeftIcon : ChevronRightIcon
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-1">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="-ms-2 size-11 shrink-0"
+          asChild
+        >
+          <Link to="/manager" aria-label={t("manager.circles.title")}>
+            <BackIcon className="size-5" />
+          </Link>
+        </Button>
+        <h1 className="min-w-0 flex-1 text-xl font-bold break-words">
+          {circle.name}
+        </h1>
+        {circle.status === "completed" && (
+          <CircleStatusBadge status={circle.status} />
+        )}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="-me-2 size-11 shrink-0"
+          asChild
+        >
+          <Link
+            to="/manager/circles/$circleId"
+            params={{ circleId: circle.id }}
+            search={{ tab: "slots" }}
+            aria-label={t("manager.overview.more")}
+          >
+            <Settings2Icon className="size-5" />
+          </Link>
+        </Button>
+      </div>
+      <CircleOverviewPanel detail={detail} />
+      <Link
+        to="/manager/circles/$circleId"
+        params={{ circleId: circle.id }}
+        search={{ tab: "slots" }}
+        className="flex min-h-11 items-center justify-between gap-2 rounded-lg text-muted-foreground hover:text-foreground"
+      >
+        {t("manager.overview.more")}
+        <NextIcon className="size-5 shrink-0" />
+      </Link>
     </div>
   )
 }
