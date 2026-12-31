@@ -145,7 +145,7 @@ the linked user in automatically.
 
 ### Checking it works
 
-- **Account → Integrations** (manager): live status of OpenWA and the bot, and
+- **Account → Notifications → Integrations** (manager): live status of OpenWA and the bot, and
   a **Send test message** button for each.
 - `GET /api/health` — 200 when the database answers (used by the container
   healthcheck); `GET /api/health?deep=1` adds WhatsApp/Telegram status.

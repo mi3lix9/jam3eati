@@ -1,10 +1,10 @@
 import { createServerFn } from "@tanstack/react-start"
 import { getRequestHeaders } from "@tanstack/react-start/server"
-import { asc, eq } from "drizzle-orm"
+import { asc, eq, ne } from "drizzle-orm"
 import { z } from "zod"
 
 import { db } from "@/db"
-import { user } from "@/db/schema"
+import { membership, user } from "@/db/schema"
 import { auth } from "@/lib/auth"
 import { normalizeSaudiPhone } from "@/server/domain"
 import { requireUser } from "@/server/guard"
@@ -17,6 +17,8 @@ export interface Person {
   phone: string | null
   role: "admin" | "member"
   banned: boolean
+  /** Circles they are in or asked to join. */
+  circles: Array<{ id: string; name: string; membershipId: string }>
 }
 
 /** Credentials shown once to the manager so they can be sent to the member. */
@@ -40,7 +42,14 @@ function generatePassword(): string {
 export const listPeople = createServerFn({ method: "GET" }).handler(
   async (): Promise<Person[]> => {
     await requireUser({ role: "admin" })
-    const rows = await db.query.user.findMany({ orderBy: [asc(user.name)] })
+    const [rows, memberships] = await Promise.all([
+      db.query.user.findMany({ orderBy: [asc(user.name)] }),
+      db.query.membership.findMany({
+        columns: { id: true, userId: true },
+        where: ne(membership.status, "rejected"),
+        with: { circle: { columns: { id: true, name: true } } },
+      }),
+    ])
     return rows.map((u) => ({
       id: u.id,
       name: u.name,
@@ -48,6 +57,9 @@ export const listPeople = createServerFn({ method: "GET" }).handler(
       phone: u.displayUsername,
       role: u.role === "admin" ? "admin" : "member",
       banned: u.banned === true,
+      circles: memberships
+        .filter((m) => m.userId === u.id)
+        .map((m) => ({ ...m.circle, membershipId: m.id })),
     }))
   }
 )

@@ -5,16 +5,17 @@
  * its imports — and @/db (node:fs/path) would crash the client. So shared
  * logic for the web app, the Telegram bot and the worker lives here.
  */
-import { desc, eq, ne } from "drizzle-orm"
+import { asc, desc, eq, inArray } from "drizzle-orm"
 
 import { db } from "@/db"
 import type { PaymentStatus } from "@/db/schema"
-import { allocation, payment } from "@/db/schema"
+import { allocation, membership, payment } from "@/db/schema"
 import { allocatePayment, recordedDeductions } from "@/server/domain"
 import { notify } from "@/server/notify"
 
 export interface ReviewPayment {
   id: string
+  membershipId: string
   circleId: string
   circleName: string
   /** "YYYY-MM" of circle month 1, to label allocated months. */
@@ -32,13 +33,6 @@ export interface ReviewPayment {
   /** Circle months the approved amount was allocated to. */
   months: number[]
 }
-
-export interface PaymentQueue {
-  pending: ReviewPayment[]
-  reviewed: ReviewPayment[]
-}
-
-const HISTORY_LIMIT = 200
 
 const paymentWith = {
   membership: {
@@ -64,6 +58,7 @@ interface PaymentRow {
   reviewNote: string | null
   allocations: Array<{ month: number }>
   membership: {
+    id: string
     user: {
       name: string
       username: string | null
@@ -78,6 +73,7 @@ function toReview(p: PaymentRow): ReviewPayment {
   const m = p.membership
   return {
     id: p.id,
+    membershipId: m.id,
     circleId: m.circle.id,
     circleName: m.circle.name,
     circleStartMonth: m.circle.startMonth,
@@ -95,21 +91,32 @@ function toReview(p: PaymentRow): ReviewPayment {
   }
 }
 
-export async function loadPaymentQueue(): Promise<PaymentQueue> {
-  const [pending, reviewed] = await Promise.all([
-    db.query.payment.findMany({
-      where: eq(payment.status, "pending"),
-      orderBy: [payment.submittedAt],
-      with: paymentWith,
-    }),
-    db.query.payment.findMany({
-      where: ne(payment.status, "pending"),
-      orderBy: [desc(payment.reviewedAt)],
-      limit: HISTORY_LIMIT,
-      with: paymentWith,
-    }),
-  ])
-  return { pending: pending.map(toReview), reviewed: reviewed.map(toReview) }
+/** Every payment waiting for review, oldest first. */
+export async function loadPendingPayments(): Promise<ReviewPayment[]> {
+  const rows = await db.query.payment.findMany({
+    where: eq(payment.status, "pending"),
+    orderBy: [asc(payment.submittedAt)],
+    with: paymentWith,
+  })
+  return rows.map(toReview)
+}
+
+/** Every payment of one circle, reviewed ones included, newest first. */
+export async function loadCirclePayments(
+  circleId: string
+): Promise<ReviewPayment[]> {
+  const rows = await db.query.payment.findMany({
+    where: inArray(
+      payment.membershipId,
+      db
+        .select({ id: membership.id })
+        .from(membership)
+        .where(eq(membership.circleId, circleId))
+    ),
+    orderBy: [desc(payment.submittedAt)],
+    with: paymentWith,
+  })
+  return rows.map(toReview)
 }
 
 /** One payment as the manager reviews it; null if it does not exist. */

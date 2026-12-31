@@ -42,8 +42,13 @@ import {
   loadDraftMembership,
   rejectMembershipAs,
   sendPayout,
+  swapShareMonths,
 } from "@/server/manager/circles-core"
+import { loadPendingPayments } from "@/server/manager/payments-core"
+import type { ReviewPayment } from "@/server/manager/payments-core"
 import { remindedToday } from "@/server/manager/reminders-core"
+import { monthSummary } from "@/lib/circle-month"
+import type { MonthSummary } from "@/lib/circle-month"
 
 export interface CircleSummary {
   id: string
@@ -172,63 +177,55 @@ async function loadCircle(circleId: string) {
   return row
 }
 
-export const listCircles = createServerFn({ method: "GET" }).handler(
-  async (): Promise<CircleSummary[]> => {
-    await requireUser({ role: "admin" })
-    const rows = await db.query.circle.findMany({
-      orderBy: [desc(circle.createdAt)],
-      with: {
-        memberships: {
-          columns: { id: true, status: true },
-          with: {
-            shares: { columns: { id: true } },
-            payments: {
-              columns: { id: true },
-              where: (p) => eq(p.status, "pending"),
-            },
+async function loadSummaries(now: Date): Promise<CircleSummary[]> {
+  const rows = await db.query.circle.findMany({
+    orderBy: [desc(circle.createdAt)],
+    with: {
+      memberships: {
+        columns: { id: true, status: true },
+        with: {
+          shares: { columns: { id: true } },
+          payments: {
+            columns: { id: true },
+            where: (p) => eq(p.status, "pending"),
           },
         },
       },
-    })
-    const now = new Date()
-    return rows.map((c) => {
-      const collection = collectionAt(c.startMonth, now)
-      const held = c.memberships.filter((m) => m.status !== "rejected")
-      const slots = (status: MembershipStatus) =>
-        c.memberships
-          .filter((m) => m.status === status)
-          .reduce((n, m) => n + m.shares.length, 0)
-      return {
-        id: c.id,
-        name: c.name,
-        status: c.status,
-        baseAmount: c.baseAmount,
-        durationMonths: c.durationMonths,
-        startMonth: c.startMonth,
-        slotsPerMonth: c.slotsPerMonth,
-        capacity: c.slotsPerMonth * c.durationMonths,
-        maxSlotsPerPerson: c.maxSlotsPerPerson,
-        registrationOpen: c.registrationOpen,
-        inviteCode: c.inviteCode,
-        currentMonth: collection.month,
-        collectionOpen: collection.open,
-        totalShares: held.reduce((n, m) => n + m.shares.length, 0),
-        approvedSlots: slots("approved"),
-        pendingSlots: slots("pending"),
-        memberCount: held.length,
-        approvedCount: c.memberships.filter((m) => m.status === "approved")
-          .length,
-        pendingRegistrations: c.memberships.filter(
-          (m) => m.status === "pending"
-        ).length,
-        pendingPayments: c.memberships.reduce(
-          (n, m) => n + m.payments.length,
-          0
-        ),
-      }
-    })
-  }
-)
+    },
+  })
+  return rows.map((c) => {
+    const collection = collectionAt(c.startMonth, now)
+    const held = c.memberships.filter((m) => m.status !== "rejected")
+    const slots = (status: MembershipStatus) =>
+      c.memberships
+        .filter((m) => m.status === status)
+        .reduce((n, m) => n + m.shares.length, 0)
+    return {
+      id: c.id,
+      name: c.name,
+      status: c.status,
+      baseAmount: c.baseAmount,
+      durationMonths: c.durationMonths,
+      startMonth: c.startMonth,
+      slotsPerMonth: c.slotsPerMonth,
+      capacity: c.slotsPerMonth * c.durationMonths,
+      maxSlotsPerPerson: c.maxSlotsPerPerson,
+      registrationOpen: c.registrationOpen,
+      inviteCode: c.inviteCode,
+      currentMonth: collection.month,
+      collectionOpen: collection.open,
+      totalShares: held.reduce((n, m) => n + m.shares.length, 0),
+      approvedSlots: slots("approved"),
+      pendingSlots: slots("pending"),
+      memberCount: held.length,
+      approvedCount: c.memberships.filter((m) => m.status === "approved")
+        .length,
+      pendingRegistrations: c.memberships.filter((m) => m.status === "pending")
+        .length,
+      pendingPayments: c.memberships.reduce((n, m) => n + m.payments.length, 0),
+    }
+  })
+}
 
 const circleParams = {
   name: z.string().trim().min(1).max(100),
@@ -330,181 +327,217 @@ export const regenerateInviteCode = createServerFn({ method: "POST" })
     return { inviteCode }
   })
 
+async function loadCircleDetail(
+  circleId: string,
+  now: Date
+): Promise<CircleDetail> {
+  const row = await db.query.circle.findFirst({
+    where: eq(circle.id, circleId),
+    with: {
+      memberships: {
+        with: {
+          user: true,
+          shares: { with: { payout: true } },
+          allocations: { columns: { month: true, amount: true } },
+          payments: {
+            columns: { id: true, amount: true },
+            where: (p) => eq(p.status, "pending"),
+          },
+        },
+      },
+    },
+  })
+  if (!row) throw new Error("not_found")
+  const collection = collectionAt(row.startMonth, now)
+  const reminded = await remindedToday(
+    row.memberships.map((m) => m.id),
+    now
+  )
+  const memberships = [...row.memberships].sort((a, b) =>
+    a.user.name.localeCompare(b.user.name)
+  )
+  const planned = new Map(
+    memberships.map((m) => [
+      m.id,
+      plannedDeductions({
+        baseAmount: row.baseAmount,
+        durationMonths: row.durationMonths,
+        allocations: m.allocations,
+        shares: m.shares,
+      }),
+    ])
+  )
+  const members: CircleMember[] = memberships.map((m) => {
+    const deductions = [
+      ...recordedDeductions(m.shares),
+      ...(planned.get(m.id) ?? []),
+    ]
+    const monthlyDue = m.shares.length * row.baseAmount
+    return {
+      membershipId: m.id,
+      userId: m.userId,
+      name: m.user.name,
+      phone: m.user.displayUsername ?? m.user.username,
+      status: m.status,
+      shareCount: m.shares.length,
+      monthlyDue,
+      paid: paidByMonth(m.allocations, row.durationMonths),
+      deducted: paidByMonth(deductions, row.durationMonths),
+      states: monthStates({
+        monthlyDue,
+        durationMonths: row.durationMonths,
+        collection,
+        allocations: m.allocations,
+        deductions,
+      }),
+      projectedPaid: paidByMonth(
+        withPendingPayments({
+          allocations: [...m.allocations, ...recordedDeductions(m.shares)],
+          pendingAmounts: m.payments.map((p) => p.amount),
+          monthlyDue,
+          durationMonths: row.durationMonths,
+        }),
+        row.durationMonths
+      ),
+      pendingPayments: m.payments.length,
+      remindedToday: reminded.has(m.id),
+    }
+  })
+  const accounts = await bankAccountsFor(memberships.map((m) => m.userId))
+  const shares: CircleShare[] = memberships.flatMap((m) => {
+    const paid = paidByMonth(m.allocations, row.durationMonths)
+    const monthlyDue = m.shares.length * row.baseAmount
+    return [...m.shares]
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .map((s) => {
+        const deduction =
+          planned.get(m.id)?.find((d) => d.shareId === s.id)?.amount ?? 0
+        return {
+          id: s.id,
+          membershipId: m.id,
+          memberName: m.user.name,
+          bankAccount: accounts.get(m.userId) ?? null,
+          membershipStatus: m.status,
+          payoutMonth: s.payoutMonth,
+          netAmount: row.baseAmount * row.durationMonths - deduction,
+          deduction,
+          contributionPaid:
+            s.payoutMonth !== null && paid[s.payoutMonth - 1] >= monthlyDue,
+          needsReview: deduction > 0 && m.payments.length > 0,
+          payout: s.payout
+            ? {
+                amount: s.payout.amount,
+                deducted: s.payout.deducted,
+                sentAt: s.payout.sentAt,
+                proofPath: s.payout.proofPath,
+                note: s.payout.note,
+              }
+            : null,
+        }
+      })
+  })
+  const memberIds = new Set(memberships.map((m) => m.userId))
+  const people = await db.query.user.findMany({
+    columns: {
+      id: true,
+      name: true,
+      username: true,
+      displayUsername: true,
+      banned: true,
+    },
+  })
+  const candidates = people
+    .filter((p) => !memberIds.has(p.id) && p.banned !== true)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      phone: p.displayUsername ?? p.username,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+  return {
+    circle: {
+      id: row.id,
+      name: row.name,
+      status: row.status,
+      baseAmount: row.baseAmount,
+      durationMonths: row.durationMonths,
+      startMonth: row.startMonth,
+      slotsPerMonth: row.slotsPerMonth,
+      capacity: row.slotsPerMonth * row.durationMonths,
+      maxSlotsPerPerson: row.maxSlotsPerPerson,
+      registrationOpen: row.registrationOpen,
+      inviteCode: row.inviteCode,
+    },
+    currentMonth: collection.month,
+    collectionOpen: collection.open,
+    daysLeft: daysUntil(
+      collectionWindow(calendarMonth(row.startMonth, collection.month)).closes,
+      now
+    ),
+    stage:
+      row.status === "active"
+        ? circleStage(
+            members
+              .filter((m) => m.status === "approved")
+              .flatMap((m) => m.states.slice(collection.month - 1)[0] ?? []),
+            shares
+              .filter((s) => s.payoutMonth === collection.month)
+              .map((s) => s.payout !== null)
+          )
+        : "collecting",
+    totalShares: shares.length,
+    perMonth: row.slotsPerMonth,
+    calculator: circleCalculator(row),
+    availability: slotAvailability({
+      startMonth: row.startMonth,
+      durationMonths: row.durationMonths,
+      slotsPerMonth: row.slotsPerMonth,
+      heldMonths: shares.map((s) => s.payoutMonth),
+    }),
+    pendingPayments: members.reduce((n, m) => n + m.pendingPayments, 0),
+    members,
+    shares,
+    candidates,
+  }
+}
+
 export const getCircle = createServerFn({ method: "GET" })
   .validator(z.object({ circleId: z.string().min(1) }))
   .handler(async ({ data }): Promise<CircleDetail> => {
     await requireUser({ role: "admin" })
-    const row = await db.query.circle.findFirst({
-      where: eq(circle.id, data.circleId),
-      with: {
-        memberships: {
-          with: {
-            user: true,
-            shares: { with: { payout: true } },
-            allocations: { columns: { month: true, amount: true } },
-            payments: {
-              columns: { id: true, amount: true },
-              where: (p) => eq(p.status, "pending"),
-            },
-          },
-        },
-      },
-    })
-    if (!row) throw new Error("not_found")
-    const now = new Date()
-    const collection = collectionAt(row.startMonth, now)
-    const reminded = await remindedToday(
-      row.memberships.map((m) => m.id),
-      now
-    )
-    const memberships = [...row.memberships].sort((a, b) =>
-      a.user.name.localeCompare(b.user.name)
-    )
-    const planned = new Map(
-      memberships.map((m) => [
-        m.id,
-        plannedDeductions({
-          baseAmount: row.baseAmount,
-          durationMonths: row.durationMonths,
-          allocations: m.allocations,
-          shares: m.shares,
-        }),
-      ])
-    )
-    const members: CircleMember[] = memberships.map((m) => {
-      const deductions = [
-        ...recordedDeductions(m.shares),
-        ...(planned.get(m.id) ?? []),
-      ]
-      const monthlyDue = m.shares.length * row.baseAmount
-      return {
-        membershipId: m.id,
-        userId: m.userId,
-        name: m.user.name,
-        phone: m.user.displayUsername ?? m.user.username,
-        status: m.status,
-        shareCount: m.shares.length,
-        monthlyDue,
-        paid: paidByMonth(m.allocations, row.durationMonths),
-        deducted: paidByMonth(deductions, row.durationMonths),
-        states: monthStates({
-          monthlyDue,
-          durationMonths: row.durationMonths,
-          collection,
-          allocations: m.allocations,
-          deductions,
-        }),
-        projectedPaid: paidByMonth(
-          withPendingPayments({
-            allocations: [...m.allocations, ...recordedDeductions(m.shares)],
-            pendingAmounts: m.payments.map((p) => p.amount),
-            monthlyDue,
-            durationMonths: row.durationMonths,
-          }),
-          row.durationMonths
-        ),
-        pendingPayments: m.payments.length,
-        remindedToday: reminded.has(m.id),
-      }
-    })
-    const accounts = await bankAccountsFor(memberships.map((m) => m.userId))
-    const shares: CircleShare[] = memberships.flatMap((m) => {
-      const paid = paidByMonth(m.allocations, row.durationMonths)
-      const monthlyDue = m.shares.length * row.baseAmount
-      return [...m.shares]
-        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-        .map((s) => {
-          const deduction =
-            planned.get(m.id)?.find((d) => d.shareId === s.id)?.amount ?? 0
-          return {
-            id: s.id,
-            membershipId: m.id,
-            memberName: m.user.name,
-            bankAccount: accounts.get(m.userId) ?? null,
-            membershipStatus: m.status,
-            payoutMonth: s.payoutMonth,
-            netAmount: row.baseAmount * row.durationMonths - deduction,
-            deduction,
-            contributionPaid:
-              s.payoutMonth !== null && paid[s.payoutMonth - 1] >= monthlyDue,
-            needsReview: deduction > 0 && m.payments.length > 0,
-            payout: s.payout
-              ? {
-                  amount: s.payout.amount,
-                  deducted: s.payout.deducted,
-                  sentAt: s.payout.sentAt,
-                  proofPath: s.payout.proofPath,
-                  note: s.payout.note,
-                }
-              : null,
-          }
-        })
-    })
-    const memberIds = new Set(memberships.map((m) => m.userId))
-    const people = await db.query.user.findMany({
-      columns: {
-        id: true,
-        name: true,
-        username: true,
-        displayUsername: true,
-        banned: true,
-      },
-    })
-    const candidates = people
-      .filter((p) => !memberIds.has(p.id) && p.banned !== true)
-      .map((p) => ({
-        id: p.id,
-        name: p.name,
-        phone: p.displayUsername ?? p.username,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name))
-    return {
-      circle: {
-        id: row.id,
-        name: row.name,
-        status: row.status,
-        baseAmount: row.baseAmount,
-        durationMonths: row.durationMonths,
-        startMonth: row.startMonth,
-        slotsPerMonth: row.slotsPerMonth,
-        capacity: row.slotsPerMonth * row.durationMonths,
-        maxSlotsPerPerson: row.maxSlotsPerPerson,
-        registrationOpen: row.registrationOpen,
-        inviteCode: row.inviteCode,
-      },
-      currentMonth: collection.month,
-      collectionOpen: collection.open,
-      daysLeft: daysUntil(
-        collectionWindow(calendarMonth(row.startMonth, collection.month))
-          .closes,
-        now
-      ),
-      stage:
-        row.status === "active"
-          ? circleStage(
-              members
-                .filter((m) => m.status === "approved")
-                .flatMap((m) => m.states.slice(collection.month - 1)[0] ?? []),
-              shares
-                .filter((s) => s.payoutMonth === collection.month)
-                .map((s) => s.payout !== null)
-            )
-          : "collecting",
-      totalShares: shares.length,
-      perMonth: row.slotsPerMonth,
-      calculator: circleCalculator(row),
-      availability: slotAvailability({
-        startMonth: row.startMonth,
-        durationMonths: row.durationMonths,
-        slotsPerMonth: row.slotsPerMonth,
-        heldMonths: shares.map((s) => s.payoutMonth),
-      }),
-      pendingPayments: members.reduce((n, m) => n + m.pendingPayments, 0),
-      members,
-      shares,
-      candidates,
-    }
+    return loadCircleDetail(data.circleId, new Date())
   })
+
+/** Everything the manager's home shows. */
+export interface ManagerHome {
+  circles: Array<CircleSummary & { month: MonthSummary | null }>
+  /** Receipts waiting for review, oldest first. */
+  receipts: ReviewPayment[]
+}
+
+/** All circles, each running one with its month in numbers, and open receipts. */
+export const getManagerHome = createServerFn({ method: "GET" }).handler(
+  async (): Promise<ManagerHome> => {
+    await requireUser({ role: "admin" })
+    const now = new Date()
+    const [circles, receipts] = await Promise.all([
+      loadSummaries(now),
+      loadPendingPayments(),
+    ])
+    return {
+      circles: await Promise.all(
+        circles.map(async (c) => ({
+          ...c,
+          month:
+            c.status === "active"
+              ? monthSummary(await loadCircleDetail(c.id, now))
+              : null,
+        }))
+      ),
+      receipts,
+    }
+  }
+)
 
 const shareCount = z.number().int().min(1).max(100)
 
@@ -626,6 +659,16 @@ export const assignShare = createServerFn({ method: "POST" })
       .update(share)
       .set({ payoutMonth: data.month })
       .where(eq(share.id, target.id))
+  })
+
+/** Two shares trade payout months; see swapShareMonths. */
+export const swapShares = createServerFn({ method: "POST" })
+  .validator(
+    z.object({ shareId: z.string().min(1), withShareId: z.string().min(1) })
+  )
+  .handler(async ({ data }) => {
+    await requireUser({ role: "admin" })
+    await swapShareMonths({ ...data, now: new Date() })
   })
 
 export const activateCircle = createServerFn({ method: "POST" })
@@ -804,5 +847,3 @@ export const removeShare = createServerFn({ method: "POST" })
     if (siblings.length <= 1) throw new Error("last_share")
     await db.delete(share).where(eq(share.id, target.id))
   })
-
-/** A pending registration as the manager reviews it (Telegram bot). */

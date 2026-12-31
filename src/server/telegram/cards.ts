@@ -58,7 +58,9 @@ export async function sendPaymentCard(input: {
     locale,
     cb.approvePayment(paymentId),
     cb.rejectPayment(paymentId),
-    "/manager/payments"
+    review
+      ? `/manager/circles/${review.circleId}?receipt=${paymentId}`
+      : "/manager"
   )
   let file: File | null = null
   if (review) {

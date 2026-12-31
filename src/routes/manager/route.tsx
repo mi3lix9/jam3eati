@@ -1,11 +1,5 @@
 import { Link, Outlet, createFileRoute, redirect } from "@tanstack/react-router"
-import {
-  LayoutGridIcon,
-  ReceiptIcon,
-  UserRoundIcon,
-  UsersIcon,
-  WalletIcon,
-} from "lucide-react"
+import { HouseIcon, UserRoundIcon, UsersIcon, WalletIcon } from "lucide-react"
 
 import { AppShell } from "@/components/app-header"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
@@ -35,14 +29,9 @@ function ManagerLayout() {
       nav={[
         {
           to: "/manager",
-          label: t("manager.nav.circles"),
-          icon: LayoutGridIcon,
+          label: t("manager.nav.home"),
+          icon: HouseIcon,
           exact: true,
-        },
-        {
-          to: "/manager/payments",
-          label: t("manager.nav.payments"),
-          icon: ReceiptIcon,
           badge: pending,
         },
         {
