@@ -28,6 +28,7 @@ import { getCircle, listRegistrations } from "@/server/manager/circles"
 
 import { BoardTab } from "../-components/board-tab"
 import { CircleOverviewPanel } from "../-components/overview"
+import { PayoutStage } from "../-components/payout-stage"
 import { PayoutsTab } from "../-components/payouts-tab"
 import { RegistrationsTab } from "../-components/registrations-tab"
 import { ShareLinkCard } from "../-components/share-link"
@@ -35,10 +36,12 @@ import { CircleStatusBadge } from "../-components/shared"
 import { SlotsTab } from "../-components/slots-tab"
 
 const TABS = ["registrations", "slots", "board", "payouts"] as const
+/** ?tab=overview: the overview, even when the circle opens on its payouts. */
+const VIEWS = [...TABS, "overview"] as const
 type Tab = (typeof TABS)[number]
 
 export const Route = createFileRoute("/manager/circles/$circleId")({
-  validateSearch: z.object({ tab: z.enum(TABS).optional() }),
+  validateSearch: z.object({ tab: z.enum(VIEWS).optional() }),
   loader: async ({ params }) => {
     const [detail, registrations, origin] = await Promise.all([
       getCircle({ data: { circleId: params.circleId } }),
@@ -85,9 +88,25 @@ function CirclePage() {
   const { circle, currentMonth, collectionOpen, calculator } = detail
   const BackIcon = locale === "ar" ? ArrowRightIcon : ArrowLeftIcon
   const draft = circle.status === "draft"
-  // A running circle opens on its overview; ?tab= opens the details behind it.
-  if (!draft && !search.tab) return <OverviewPage detail={detail} />
-  const tab: Tab = search.tab ?? "registrations"
+  // Once everyone who owes this month paid, a running circle opens on the
+  // payouts to send; before that on its overview. ?tab= opens the rest.
+  if (!search.tab && detail.stage !== "collecting") {
+    return (
+      <div className="flex flex-col gap-4">
+        <Button variant="ghost" className="-ms-2 h-10 self-start" asChild>
+          <Link to="/manager">
+            <BackIcon />
+            {t("manager.circles.title")}
+          </Link>
+        </Button>
+        <PayoutStage detail={detail} />
+      </div>
+    )
+  }
+  if (!draft && (!search.tab || search.tab === "overview"))
+    return <OverviewPage detail={detail} />
+  const tab: Tab =
+    search.tab && search.tab !== "overview" ? search.tab : "registrations"
   const pendingRegistrations = registrations.filter(
     (r) => r.status === "pending"
   ).length

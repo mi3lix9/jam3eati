@@ -34,12 +34,13 @@ import { Spinner } from "@/components/ui/spinner"
 import type { PaymentStatus } from "@/db/schema"
 import { useFormatDate, useFormatMoney, useFormatMonth, useT } from "@/i18n"
 import { errorMessage } from "@/lib/error-message"
-import type { MemberCircle } from "@/server/member/circles"
+import type { MemberCircle, MemberPayout } from "@/server/member/circles"
 import { submitPayment } from "@/server/member/circles"
 import type { MonthState } from "@/server/domain"
 
 export const monthStateClass: Record<MonthState, string> = {
   paid: "bg-success text-white dark:text-emerald-950",
+  deducted: "bg-primary/15 text-primary",
   due: "bg-unpaid text-orange-950",
   overdue: "bg-destructive text-white",
   upcoming: "bg-muted text-muted-foreground",
@@ -72,6 +73,93 @@ export function PaymentStatusBadge({ status }: { status: PaymentStatus }) {
     <Badge className={paymentStatusClass[status]}>
       {t(`payment.${status}`)}
     </Badge>
+  )
+}
+
+export interface Turn {
+  calendarMonth: string
+  gross: number
+  deducted: number
+  net: number
+}
+
+/**
+ * The member's payout this month, when their own contribution is deducted
+ * from it (so they have nothing to transfer); null otherwise.
+ */
+export function currentTurn(circle: MemberCircle): Turn | null {
+  if (
+    circle.membershipStatus !== "approved" ||
+    circle.circleStatus !== "active"
+  )
+    return null
+  const payouts = circle.payouts.filter(
+    (p): p is MemberPayout & { calendarMonth: string } =>
+      p.month === circle.currentMonth && p.calendarMonth !== null && !p.sentAt
+  )
+  const deducted = payouts.reduce((sum, p) => sum + p.deducted, 0)
+  if (deducted === 0) return null
+  const net = payouts.reduce((sum, p) => sum + p.amount, 0)
+  return {
+    calendarMonth: payouts[0].calendarMonth,
+    gross: net + deducted,
+    deducted,
+    net,
+  }
+}
+
+/** What the member receives this month and why; see currentTurn. */
+export function TurnPanel({ turn }: { turn: Turn }) {
+  const t = useT()
+  const formatMoney = useFormatMoney()
+  const month = useFormatMonth()(turn.calendarMonth)
+  return (
+    <div className="flex flex-col gap-3 rounded-2xl border border-primary/25 bg-primary/8 p-4">
+      <div className="flex flex-col gap-0.5">
+        <p className="font-bold">{t("member.turn.title")}</p>
+        <p className="text-sm text-muted-foreground">
+          {t("member.turn.description", { month })}
+        </p>
+      </div>
+      <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm tabular-nums">
+        <dt className="text-muted-foreground">{t("member.turn.gross")}</dt>
+        <dd>{formatMoney(turn.gross)}</dd>
+        <dt className="text-muted-foreground">
+          {t("member.turn.contribution", { month })}
+        </dt>
+        <dd>
+          <span aria-hidden>−</span> {formatMoney(turn.deducted)}
+        </dd>
+        <dt className="text-base font-bold">{t("member.turn.net")}</dt>
+        <dd className="text-base font-bold">{formatMoney(turn.net)}</dd>
+      </dl>
+    </div>
+  )
+}
+
+/** Under the pay button on the member's turn: paying is optional. */
+export function TurnPayHint({
+  circle,
+  turn,
+}: {
+  circle: MemberCircle
+  turn: Turn
+}) {
+  const t = useT()
+  const formatMoney = useFormatMoney()
+  const formatMonth = useFormatMonth()
+  return (
+    <p className="text-center text-xs text-muted-foreground">
+      {t(
+        circle.pendingCount > 0
+          ? "member.turn.pending"
+          : "member.turn.fullIfPaid",
+        {
+          month: formatMonth(turn.calendarMonth),
+          amount: formatMoney(turn.gross),
+        }
+      )}
+    </p>
   )
 }
 
@@ -348,6 +436,8 @@ export function PayoutList({ circle }: { circle: MemberCircle }) {
                 {p.sentAt
                   ? t("member.payout.sentOn", { date: formatDate(p.sentAt) })
                   : t("member.payout.notSent")}
+                {p.deducted > 0 &&
+                  ` · ${t("member.payout.deducted", { amount: formatMoney(p.deducted) })}`}
               </span>
             )}
           </div>

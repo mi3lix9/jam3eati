@@ -166,7 +166,13 @@ export const payout = sqliteTable(
     shareId: text("share_id")
       .notNull()
       .references(() => share.id, { onDelete: "cascade" }),
+    /** What was actually sent, i.e. after `deducted`. */
     amount: integer("amount").notNull(),
+    /**
+     * The member's own unpaid contribution for the payout month, kept back
+     * from this payout. Counts as paid for that month (see domain.ts).
+     */
+    deducted: integer("deducted").notNull().default(0),
     sentAt: integer("sent_at", { mode: "timestamp_ms" }).notNull(),
     /** Optional transfer proof, path relative to UPLOAD_DIR. */
     proofPath: text("proof_path"),
@@ -287,7 +293,7 @@ export const reminderLog = sqliteTable(
       .references(() => membership.id, { onDelete: "cascade" }),
     /** Circle month (1-based) the reminder is about. */
     month: integer("month").notNull(),
-    /** e.g. "window_open", "window_closing", "overdue", or "manual" (sent by the manager). */
+    /** e.g. "window_open", "window_closing", "overdue", "turn", or "manual" (sent by the manager). */
     kind: text("kind").notNull(),
     /** Riyadh day "YYYY-MM-DD"; "" for reminders sent once per month. */
     day: text("day").notNull().default(""),

@@ -16,10 +16,16 @@ const MONTHS = 3
 function member(
   name: string,
   now: Date,
-  opts: { shares?: number; paid?: number[]; pending?: number[] } = {}
+  opts: {
+    shares?: number
+    paid?: number[]
+    pending?: number[]
+    deducted?: number[]
+  } = {}
 ): CircleMember {
-  const { shares = 1, paid = [], pending = [] } = opts
+  const { shares = 1, paid = [], pending = [], deducted = [] } = opts
   const monthlyDue = shares * 100
+  const deductions = deducted.map((month) => ({ month, amount: monthlyDue }))
   const allocations = paid.map((month) => ({ month, amount: monthlyDue }))
   return {
     membershipId: name,
@@ -30,11 +36,13 @@ function member(
     shareCount: shares,
     monthlyDue,
     paid: paidByMonth(allocations, MONTHS),
+    deducted: paidByMonth(deductions, MONTHS),
     states: monthStates({
       monthlyDue,
       durationMonths: MONTHS,
       collection: collectionAt(START, now),
       allocations,
+      deductions,
     }),
     projectedPaid: paidByMonth(
       withPendingPayments({
@@ -53,7 +61,8 @@ function member(
 const share = (
   membershipId: string,
   payoutMonth: number,
-  sent = false
+  sent = false,
+  deduction = 0
 ): CircleShare => ({
   id: `${membershipId}-${payoutMonth}`,
   membershipId,
@@ -61,8 +70,18 @@ const share = (
   bankAccount: null,
   membershipStatus: "approved",
   payoutMonth,
+  netAmount: 300 - deduction,
+  deduction,
+  contributionPaid: false,
+  needsReview: false,
   payout: sent
-    ? { amount: 300, sentAt: new Date(0), proofPath: null, note: null }
+    ? {
+        amount: 300,
+        deducted: 0,
+        sentAt: new Date(0),
+        proofPath: null,
+        note: null,
+      }
     : null,
 })
 
@@ -133,6 +152,19 @@ describe("circleOverview", () => {
     const o = run(jan, [member("a", jan, { pending: [100] })])
     expect(o.members[0]).toMatchObject({ standing: "review", owed: 0 })
     expect(o.balance).toBe(0)
+  })
+
+  test("a receiver whose payment is deducted owes nothing and gets the rest", () => {
+    const o = run(
+      jan,
+      [member("a", jan, { deducted: [1] }), member("b", jan)],
+      [share("a", 1, false, 100)]
+    )
+    expect(o.members.map((m) => [m.standing, m.owed, m.receives])).toEqual([
+      ["due", 100, 0],
+      ["turn", 0, 200],
+    ])
+    expect(o).toMatchObject({ owed: 100, toPayOut: 200 })
   })
 
   test("a pending payment covers the late month first", () => {

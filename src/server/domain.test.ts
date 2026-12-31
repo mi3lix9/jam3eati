@@ -11,7 +11,10 @@ import {
   circleCalculator,
   collectionAt,
   collectionWindow,
+  circleStage,
   monthStates,
+  plannedDeductions,
+  recordedDeductions,
   normalizeSaudiPhone,
   planSlotChanges,
   slotAvailability,
@@ -339,5 +342,99 @@ describe("normalizeIban", () => {
     expect(() => normalizeIban("SA693600000000123456789")).toThrow()
     expect(() => normalizeIban("AE070331234567890123456")).toThrow()
     expect(() => normalizeIban("")).toThrow()
+  })
+})
+
+describe("deductions on the member's turn", () => {
+  const s = (
+    id: string,
+    payoutMonth: number | null,
+    payout: { deducted: number } | null = null
+  ) => ({ id, payoutMonth, payout, createdAt: new Date(0) })
+  const plan = (
+    shares: Array<ReturnType<typeof s>>,
+    paidMonths: number[] = []
+  ) =>
+    plannedDeductions({
+      baseAmount: 1000,
+      durationMonths: 10,
+      allocations: paidMonths.map((month) => ({
+        month,
+        amount: shares.length * 1000,
+      })),
+      shares,
+    })
+
+  test("one share: its payout month's contribution", () => {
+    expect(plan([s("a", 3)])).toEqual([
+      { shareId: "a", month: 3, amount: 1000 },
+    ])
+  })
+
+  test("nothing when that month was transferred; other months don't matter", () => {
+    expect(plan([s("a", 3)], [3])).toEqual([])
+    expect(plan([s("a", 3)], [1, 2])).toHaveLength(1)
+  })
+
+  test("the full contribution of every share, once per month", () => {
+    expect(plan([s("a", 3), s("b", 3)])).toEqual([
+      { shareId: "a", month: 3, amount: 2000 },
+    ])
+    expect(plan([s("a", 3), s("b", 5)])).toEqual([
+      { shareId: "a", month: 3, amount: 2000 },
+      { shareId: "b", month: 5, amount: 2000 },
+    ])
+  })
+
+  test("not again once kept back from a sent payout", () => {
+    const shares = [s("a", 3, { deducted: 2000 }), s("b", 3)]
+    expect(plan(shares)).toEqual([])
+    expect(recordedDeductions(shares)).toEqual([{ month: 3, amount: 2000 }])
+  })
+
+  test("payouts sent in full before this rule are left alone", () => {
+    expect(plan([s("a", 3, { deducted: 0 })])).toEqual([])
+  })
+
+  test("unassigned shares and payouts too small to cover it: none", () => {
+    expect(plan([s("a", null)])).toEqual([])
+    const many = Array.from({ length: 11 }, (_, i) => s(`s${i}`, 1))
+    expect(plan(many)).toEqual([])
+  })
+
+  test("month state is deducted, or paid when transferred", () => {
+    const states = (allocations: Array<{ month: number; amount: number }>) =>
+      monthStates({
+        monthlyDue: 1000,
+        durationMonths: 3,
+        collection: { month: 2, open: false },
+        allocations,
+        deductions: [
+          { month: 2, amount: 1000 },
+          { month: 3, amount: 1000 },
+        ],
+      })
+    expect(states([])).toEqual(["overdue", "deducted", "upcoming"])
+    expect(states([{ month: 2, amount: 1000 }])[1]).toBe("paid")
+  })
+})
+
+describe("circleStage", () => {
+  test("collecting while a paying member still owes this month", () => {
+    expect(circleStage(["paid", "due", "deducted"], [false])).toBe("collecting")
+    expect(circleStage(["paid", "overdue"], [true])).toBe("collecting")
+  })
+
+  test("paying once only the receivers are left, whether they paid or not", () => {
+    expect(circleStage(["paid", "deducted"], [false, false])).toBe("paying")
+    expect(circleStage(["paid", "paid"], [true, false])).toBe("paying")
+  })
+
+  test("complete when every payout is sent", () => {
+    expect(circleStage(["paid", "deducted"], [true, true])).toBe("complete")
+  })
+
+  test("outside the circle's months: collecting", () => {
+    expect(circleStage([], [])).toBe("collecting")
   })
 })

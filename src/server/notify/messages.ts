@@ -16,6 +16,8 @@ export interface MessageData {
   memberPhone: string | null
   /** SAR: the payment/payout amount, or what is still due for reminders. */
   amount: number | null
+  /** SAR kept back from the payout for the member's own contribution. */
+  deducted: number | null
   /** Calendar months ("YYYY-MM") an approved payment covers. */
   months: string[]
   /** Whole months a submitted payment covers, when its amount divides evenly. */
@@ -164,6 +166,11 @@ const renderers: Record<NotificationEventType, Renderer> = {
             ? `شهر الاستلام: ${d.month}`
             : `Payout month: ${d.month}`
           : null,
+        d.deducted
+          ? l === "ar"
+            ? `بعد خصم قسط الشهر: ${sar(l, d.deducted)}`
+            : `After deducting that month's payment: ${sar(l, d.deducted)}`
+          : null,
       ],
       d.link,
       OPEN
@@ -216,6 +223,21 @@ const renderers: Record<NotificationEventType, Renderer> = {
           ? `المتبقي: ${sar(l, d.amount)}. يرجى السداد في أقرب وقت.`
           : `Remaining: ${sar(l, d.amount)}. Please pay as soon as you can.`,
         ...payToLines(l, d.payTo),
+      ],
+      d.link,
+      OPEN
+    ),
+  // Never mentions transferring: the member has nothing to do.
+  reminder_turn: (l, d) =>
+    withLink(
+      l,
+      [
+        l === "ar"
+          ? `دورك في الاستلام من «${d.circleName}»: ${d.month} 🎉`
+          : `It's your turn to receive from "${d.circleName}": ${d.month} 🎉`,
+        l === "ar"
+          ? `يصلك ${sar(l, d.amount)} بعد خصم قسط هذا الشهر (${sar(l, d.deducted)}).`
+          : `You'll receive ${sar(l, d.amount)} after this month's payment (${sar(l, d.deducted)}) is deducted.`,
       ],
       d.link,
       OPEN

@@ -26,10 +26,11 @@ import { ringSlice } from "@/lib/ring"
 import { calendarMonth, collectionWindow } from "@/server/domain"
 import type { MemberCircle } from "@/server/member/circles"
 
-import { PayDialog } from "./member-ui"
+import { PayDialog, TurnPanel, TurnPayHint, currentTurn } from "./member-ui"
 
 const INSTALLMENT_FILL: Record<InstallmentState, string> = {
   paid: "fill-success/55",
+  deducted: "fill-sky-500",
   due: "fill-unpaid",
   overdue: "fill-destructive",
   review: "fill-primary",
@@ -38,6 +39,7 @@ const INSTALLMENT_FILL: Record<InstallmentState, string> = {
 
 const INSTALLMENT_BADGE: Record<InstallmentState, string> = {
   paid: "bg-success/15 text-emerald-800 dark:text-success",
+  deducted: "bg-sky-500/15 text-sky-800 dark:text-sky-300",
   due: "bg-unpaid/15 text-orange-800 dark:text-unpaid",
   overdue: "bg-destructive/15 text-destructive",
   review: "bg-primary/15 text-primary",
@@ -49,6 +51,7 @@ const SWATCH: Record<WheelColor, string> = {
   toReceive: "bg-amber-400",
   received: "bg-success",
   paid: "bg-success/55",
+  deducted: "bg-sky-500",
   due: "bg-unpaid",
   overdue: "bg-destructive",
   review: "bg-primary",
@@ -439,7 +442,28 @@ function InstallmentCard({
   const formatMonth = useFormatMonth()
   const status = useInstallmentStatus(circle, owed)
 
-  if (months.every((m) => m.installment === "paid")) {
+  const turn = currentTurn(circle)
+  if (turn && owed.length === 0) {
+    return (
+      <div className="flex flex-col gap-3">
+        <TurnPanel turn={turn} />
+        {circle.payableMonths > 0 && (
+          <PayDialog
+            circle={circle}
+            variant="secondary"
+            className="h-12 w-full rounded-xl text-base"
+          />
+        )}
+        <TurnPayHint circle={circle} turn={turn} />
+      </div>
+    )
+  }
+
+  if (
+    months.every(
+      (m) => m.installment === "paid" || m.installment === "deducted"
+    )
+  ) {
     return (
       <p
         className={cn(

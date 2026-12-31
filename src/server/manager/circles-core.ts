@@ -9,9 +9,10 @@ import { eq } from "drizzle-orm"
 
 import { db } from "@/db"
 import type { MembershipStatus } from "@/db/schema"
-import { membership, share } from "@/db/schema"
-import { DomainError } from "@/server/domain"
+import { membership, payout, share } from "@/db/schema"
+import { DomainError, plannedDeductions } from "@/server/domain"
 import { notify } from "@/server/notify"
+import { saveUpload } from "@/server/uploads"
 
 /** Throws not_found / circle_not_draft. */
 export async function loadDraftMembership(membershipId: string) {
@@ -77,7 +78,75 @@ export async function rejectMembershipAs(
   })
 }
 
-/** Pending → approved. Draft circles only. Errors: not_found, circle_not_draft, not_reviewable, no_shares. */
+/**
+ * Manager action: records one transfer to a member, covering all their unsent
+ * shares of `month`, with their unpaid contribution for that month kept back.
+ * `expectedAmount` is what the manager saw and transferred; if it changed
+ * meanwhile (a payment was just approved), nothing is recorded. A payment
+ * still under review must be decided first, since it changes the amount.
+ * Errors: not_found, circle_not_active, share_paid_out, payment_needs_review,
+ * payout_amount_changed, invalid_file.
+ */
+export async function sendPayout(input: {
+  membershipId: string
+  month: number
+  expectedAmount: number
+  proof: File | null
+}): Promise<void> {
+  const compute = async (reader: Pick<typeof db, "query">) => {
+    const m = await reader.query.membership.findFirst({
+      where: eq(membership.id, input.membershipId),
+      with: {
+        circle: true,
+        shares: { with: { payout: true } },
+        allocations: { columns: { month: true, amount: true } },
+        payments: { columns: { status: true } },
+      },
+    })
+    const shares = m?.shares.filter((s) => s.payoutMonth === input.month) ?? []
+    if (!m || shares.length === 0) throw new Error("not_found")
+    if (m.circle.status !== "active") throw new Error("circle_not_active")
+    const unsent = shares.filter((s) => !s.payout)
+    if (unsent.length === 0) throw new Error("share_paid_out")
+    const { baseAmount, durationMonths } = m.circle
+    const planned = plannedDeductions({
+      baseAmount,
+      durationMonths,
+      allocations: m.allocations,
+      shares: m.shares,
+    })
+    const rows = unsent.map((s) => {
+      const deducted = planned.find((d) => d.shareId === s.id)?.amount ?? 0
+      return {
+        shareId: s.id,
+        amount: baseAmount * durationMonths - deducted,
+        deducted,
+      }
+    })
+    if (
+      rows.some((r) => r.deducted > 0) &&
+      m.payments.some((p) => p.status === "pending")
+    )
+      throw new Error("payment_needs_review")
+    if (rows.reduce((sum, r) => sum + r.amount, 0) !== input.expectedAmount)
+      throw new Error("payout_amount_changed")
+    return rows
+  }
+  // Checked before storing the upload, and again with the write.
+  await compute(db)
+  const proofPath = input.proof
+    ? await saveUpload(input.proof, "payouts")
+    : null
+  const sentAt = new Date()
+  const rows = await db.transaction(async (tx) => {
+    const current = await compute(tx)
+    await tx
+      .insert(payout)
+      .values(current.map((r) => ({ ...r, sentAt, proofPath })))
+    return current
+  })
+  for (const r of rows) notify({ type: "payout_sent", shareId: r.shareId })
+}
 
 export interface PendingRegistration {
   membershipId: string

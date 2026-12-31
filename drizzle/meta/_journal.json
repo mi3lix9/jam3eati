@@ -43,6 +43,13 @@
       "when": 1798467231067,
       "tag": "0005_reminder_day",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798733355384,
+      "tag": "0006_payout_deducted",
+      "breakpoints": true
     }
   ]
 }

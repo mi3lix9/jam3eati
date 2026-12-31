@@ -59,6 +59,7 @@ function circle(
       month,
       calendarMonth: calendarMonth("2027-01", month),
       amount: 6000,
+      deducted: 0,
       sentAt: sent.includes(i) ? new Date(0) : null,
       proofPath: null,
     })),
@@ -134,4 +135,25 @@ test("wheelKey lists the colors on the wheel, payout months first", () => {
     { color: "due", count: 1 },
     { color: "upcoming", count: 10 },
   ])
+})
+
+test("a deducted month is neither owed, to pay, nor under review", () => {
+  const base = circle("2027-01-10", { pending: 1 })
+  const w = memberWheel({
+    ...base,
+    // January's payment was kept back from its first, sent payout.
+    months: base.months.map((m) =>
+      m.month === 1 ? { ...m, state: "deducted" } : m
+    ),
+    payouts: base.payouts.map((p, i) =>
+      i === 0 ? { ...p, amount: 4500, deducted: 1500, sentAt: new Date(0) } : p
+    ),
+    payableMonths: 10,
+  })
+  expect(w.months.slice(0, 3).map((m) => m.installment)).toEqual([
+    "deducted",
+    "review",
+    "upcoming",
+  ])
+  expect(w).toMatchObject({ owed: [], toPay: 16500 })
 })

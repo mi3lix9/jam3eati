@@ -34,6 +34,9 @@ import {
   PaymentStatusBadge,
   PayoutList,
   RegistrationStatusPanel,
+  TurnPanel,
+  TurnPayHint,
+  currentTurn,
 } from "../-components/member-ui"
 
 export const Route = createFileRoute("/me/circles/$membershipId")({
@@ -98,6 +101,7 @@ function CircleDetail() {
   const { welcome } = Route.useSearch()
   const running =
     circle.membershipStatus === "approved" && circle.circleStatus !== "draft"
+  const turn = currentTurn(circle)
   const editable =
     circle.circleStatus === "draft" &&
     circle.registrationOpen &&
@@ -140,6 +144,8 @@ function CircleDetail() {
 
       <RegistrationStatusPanel circle={circle} />
 
+      {turn && <TurnPanel turn={turn} />}
+
       {editable && circle.membershipStatus === "rejected" && (
         <Button className="h-12 w-full rounded-xl text-base" asChild>
           <Link
@@ -174,10 +180,14 @@ function CircleDetail() {
       )}
 
       {running && (
-        <PayDialog
-          circle={circle}
-          className="h-12 w-full rounded-xl text-base"
-        />
+        <div className="flex flex-col gap-1.5">
+          <PayDialog
+            circle={circle}
+            variant={turn ? "secondary" : "default"}
+            className="h-12 w-full rounded-xl text-base"
+          />
+          {turn && <TurnPayHint circle={circle} turn={turn} />}
+        </div>
       )}
 
       {circle.payouts.length > 0 && (

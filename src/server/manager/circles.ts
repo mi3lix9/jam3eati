@@ -17,30 +17,33 @@ import {
   assertScheduleComplete,
   calendarMonth,
   circleCalculator,
+  circleStage,
   collectionAt,
   collectionWindow,
   daysUntil,
   monthStates,
   paidByMonth,
+  plannedDeductions,
+  recordedDeductions,
   slotAvailability,
   withPendingPayments,
 } from "@/server/domain"
 import type {
   CircleCalculation,
+  CircleStage,
   MonthAvailability,
   MonthState,
 } from "@/server/domain"
 import { requireUser } from "@/server/guard"
 import type { BankAccount } from "@/lib/saudi-banks"
 import { bankAccountsFor } from "@/server/iban"
-import { notify } from "@/server/notify"
 import {
   approveMembershipAs,
   loadDraftMembership,
   rejectMembershipAs,
+  sendPayout,
 } from "@/server/manager/circles-core"
 import { remindedToday } from "@/server/manager/reminders-core"
-import { saveUpload } from "@/server/uploads"
 
 export interface CircleSummary {
   id: string
@@ -87,6 +90,11 @@ export interface CircleMember {
   monthlyDue: number
   /** Index 0 = month 1. */
   paid: number[]
+  /**
+   * Contribution kept (or to be kept) back from this member's payouts, so not
+   * collected in cash. Index 0 = month 1.
+   */
+  deducted: number[]
   states: MonthState[]
   /** `paid` as it would be if every pending payment were approved. */
   projectedPaid: number[]
@@ -103,8 +111,18 @@ export interface CircleShare {
   bankAccount: BankAccount | null
   membershipStatus: MembershipStatus
   payoutMonth: number | null
+  /** What to send now: the full payout minus `deduction`. */
+  netAmount: number
+  /** The member's unpaid contribution for the payout month, kept back here. */
+  deduction: number
+  /** The member transferred their contribution for the payout month. */
+  contributionPaid: boolean
+  /** A payment under review could change netAmount; decide it first. */
+  needsReview: boolean
   payout: {
+    /** What was sent, after `deducted`. */
     amount: number
+    deducted: number
     sentAt: Date
     proofPath: string | null
     note: string | null
@@ -130,6 +148,7 @@ export interface CircleDetail {
   collectionOpen: boolean
   /** Days until currentMonth's window closes (0 = last day, <0 = closed). */
   daysLeft: number
+  stage: CircleStage
   /** Shares of pending + approved memberships. */
   totalShares: number
   /** Same as circle.slotsPerMonth. */
@@ -341,7 +360,22 @@ export const getCircle = createServerFn({ method: "GET" })
     const memberships = [...row.memberships].sort((a, b) =>
       a.user.name.localeCompare(b.user.name)
     )
+    const planned = new Map(
+      memberships.map((m) => [
+        m.id,
+        plannedDeductions({
+          baseAmount: row.baseAmount,
+          durationMonths: row.durationMonths,
+          allocations: m.allocations,
+          shares: m.shares,
+        }),
+      ])
+    )
     const members: CircleMember[] = memberships.map((m) => {
+      const deductions = [
+        ...recordedDeductions(m.shares),
+        ...(planned.get(m.id) ?? []),
+      ]
       const monthlyDue = m.shares.length * row.baseAmount
       return {
         membershipId: m.id,
@@ -352,15 +386,17 @@ export const getCircle = createServerFn({ method: "GET" })
         shareCount: m.shares.length,
         monthlyDue,
         paid: paidByMonth(m.allocations, row.durationMonths),
+        deducted: paidByMonth(deductions, row.durationMonths),
         states: monthStates({
           monthlyDue,
           durationMonths: row.durationMonths,
           collection,
           allocations: m.allocations,
+          deductions,
         }),
         projectedPaid: paidByMonth(
           withPendingPayments({
-            allocations: m.allocations,
+            allocations: [...m.allocations, ...recordedDeductions(m.shares)],
             pendingAmounts: m.payments.map((p) => p.amount),
             monthlyDue,
             durationMonths: row.durationMonths,
@@ -372,26 +408,38 @@ export const getCircle = createServerFn({ method: "GET" })
       }
     })
     const accounts = await bankAccountsFor(memberships.map((m) => m.userId))
-    const shares: CircleShare[] = memberships.flatMap((m) =>
-      [...m.shares]
+    const shares: CircleShare[] = memberships.flatMap((m) => {
+      const paid = paidByMonth(m.allocations, row.durationMonths)
+      const monthlyDue = m.shares.length * row.baseAmount
+      return [...m.shares]
         .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-        .map((s) => ({
-          id: s.id,
-          membershipId: m.id,
-          memberName: m.user.name,
-          bankAccount: accounts.get(m.userId) ?? null,
-          membershipStatus: m.status,
-          payoutMonth: s.payoutMonth,
-          payout: s.payout
-            ? {
-                amount: s.payout.amount,
-                sentAt: s.payout.sentAt,
-                proofPath: s.payout.proofPath,
-                note: s.payout.note,
-              }
-            : null,
-        }))
-    )
+        .map((s) => {
+          const deduction =
+            planned.get(m.id)?.find((d) => d.shareId === s.id)?.amount ?? 0
+          return {
+            id: s.id,
+            membershipId: m.id,
+            memberName: m.user.name,
+            bankAccount: accounts.get(m.userId) ?? null,
+            membershipStatus: m.status,
+            payoutMonth: s.payoutMonth,
+            netAmount: row.baseAmount * row.durationMonths - deduction,
+            deduction,
+            contributionPaid:
+              s.payoutMonth !== null && paid[s.payoutMonth - 1] >= monthlyDue,
+            needsReview: deduction > 0 && m.payments.length > 0,
+            payout: s.payout
+              ? {
+                  amount: s.payout.amount,
+                  deducted: s.payout.deducted,
+                  sentAt: s.payout.sentAt,
+                  proofPath: s.payout.proofPath,
+                  note: s.payout.note,
+                }
+              : null,
+          }
+        })
+    })
     const memberIds = new Set(memberships.map((m) => m.userId))
     const people = await db.query.user.findMany({
       columns: {
@@ -431,6 +479,17 @@ export const getCircle = createServerFn({ method: "GET" })
           .closes,
         now
       ),
+      stage:
+        row.status === "active"
+          ? circleStage(
+              members
+                .filter((m) => m.status === "approved")
+                .flatMap((m) => m.states.slice(collection.month - 1)[0] ?? []),
+              shares
+                .filter((s) => s.payoutMonth === collection.month)
+                .map((s) => s.payout !== null)
+            )
+          : "collecting",
       totalShares: shares.length,
       perMonth: row.slotsPerMonth,
       calculator: circleCalculator(row),
@@ -612,7 +671,7 @@ export const completeCircle = createServerFn({ method: "POST" })
       .where(eq(circle.id, row.id))
   })
 
-/** FormData: shareId, note?, proof? (image/PDF). Amount is always base × duration. */
+/** FormData: membershipId, month, amount (as shown to the manager), proof? (image/PDF). */
 export const markPayoutSent = createServerFn({ method: "POST" })
   .validator((data: unknown) => {
     if (!(data instanceof FormData)) throw new Error("invalid_input")
@@ -620,29 +679,13 @@ export const markPayoutSent = createServerFn({ method: "POST" })
   })
   .handler(async ({ data }) => {
     await requireUser({ role: "admin" })
-    const shareId = String(data.get("shareId") ?? "")
-    const note = String(data.get("note") ?? "").trim()
     const proof = data.get("proof")
-    const target = await db.query.share.findFirst({
-      where: eq(share.id, shareId),
-      with: { circle: true, payout: { columns: { id: true } } },
+    await sendPayout({
+      membershipId: String(data.get("membershipId") ?? ""),
+      month: Number(data.get("month")),
+      expectedAmount: Number(data.get("amount")),
+      proof: proof instanceof File && proof.size > 0 ? proof : null,
     })
-    if (!target) throw new Error("not_found")
-    if (target.circle.status !== "active") throw new Error("circle_not_active")
-    if (target.payoutMonth === null) throw new Error("unassigned_shares")
-    if (target.payout) throw new Error("share_paid_out")
-    const proofPath =
-      proof instanceof File && proof.size > 0
-        ? await saveUpload(proof, "payouts")
-        : null
-    await db.insert(payout).values({
-      shareId: target.id,
-      amount: target.circle.baseAmount * target.circle.durationMonths,
-      sentAt: new Date(),
-      proofPath,
-      note: note || null,
-    })
-    notify({ type: "payout_sent", shareId: target.id })
   })
 
 export interface Registration {

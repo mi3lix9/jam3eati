@@ -7,7 +7,11 @@ import { and, eq, inArray } from "drizzle-orm"
 
 import { db } from "@/db"
 import { reminderLog } from "@/db/schema"
-import { riyadhDay } from "@/server/domain"
+import {
+  plannedDeductions,
+  recordedDeductions,
+  riyadhDay,
+} from "@/server/domain"
 import { dispatch } from "@/server/notify/dispatch"
 import { manualReminder, toEvent } from "@/server/notify/reminders"
 
@@ -58,7 +62,11 @@ export async function sendManualReminders(input: {
     with: {
       memberships: {
         where: (t) => eq(t.status, "approved"),
-        with: { shares: true, allocations: true, payments: true },
+        with: {
+          shares: { with: { payout: true } },
+          allocations: true,
+          payments: true,
+        },
       },
     },
   })
@@ -83,7 +91,13 @@ export async function sendManualReminders(input: {
       startMonth: row.startMonth,
       durationMonths: row.durationMonths,
       monthlyDue: m.shares.length * row.baseAmount,
-      allocations: m.allocations,
+      allocations: [...m.allocations, ...recordedDeductions(m.shares)],
+      turnMonths: plannedDeductions({
+        baseAmount: row.baseAmount,
+        durationMonths: row.durationMonths,
+        allocations: m.allocations,
+        shares: m.shares,
+      }).map((d) => d.month),
       pendingAmounts: m.payments
         .filter((p) => p.status === "pending")
         .map((p) => p.amount),

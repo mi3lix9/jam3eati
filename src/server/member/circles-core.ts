@@ -26,6 +26,8 @@ import {
   monthStates,
   paidByMonth,
   riyadhDay,
+  plannedDeductions,
+  recordedDeductions,
 } from "@/server/domain"
 import type { MonthState } from "@/server/domain"
 import { notify } from "@/server/notify"
@@ -45,7 +47,10 @@ export interface MemberPayout {
   /** null until the manager assigns it. */
   month: number | null
   calendarMonth: string | null
+  /** What the member receives, after `deducted`. */
   amount: number
+  /** Their own unpaid contribution for that month, kept back from it. */
+  deducted: number
   sentAt: Date | null
   proofPath: string | null
 }
@@ -133,17 +138,17 @@ export async function findMembership(
 }
 
 /**
- * Dry-runs every pending payment on top of the approved allocations, the same
- * way the manager's approval will allocate them. Throws DomainError codes.
+ * Dry-runs every pending payment on top of the approved allocations and the
+ * contributions already kept back from sent payouts, the same way the manager's approval will allocate them. Throws DomainError codes.
  */
 function projectPending(
   row: MembershipRow,
   monthlyDue: number
 ): Array<{ month: number; amount: number }> {
-  const projected = row.allocations.map((a) => ({
-    month: a.month,
-    amount: a.amount,
-  }))
+  const projected = [
+    ...row.allocations.map((a) => ({ month: a.month, amount: a.amount })),
+    ...recordedDeductions(row.shares),
+  ]
   for (const p of row.payments) {
     if (p.status !== "pending") continue
     projected.push(
@@ -163,11 +168,20 @@ export function toMemberCircle(row: MembershipRow, now: Date): MemberCircle {
   const shareCount = row.shares.length
   const monthlyDue = shareCount * circle.baseAmount
   const collection = collectionAt(circle.startMonth, now)
+  const planned = plannedDeductions({
+    baseAmount: circle.baseAmount,
+    durationMonths: circle.durationMonths,
+    allocations: row.allocations,
+    shares: row.shares,
+  })
+  const plannedFor = (shareId: string) =>
+    planned.find((d) => d.shareId === shareId)?.amount ?? 0
   const states = monthStates({
     monthlyDue,
     durationMonths: circle.durationMonths,
     collection,
     allocations: row.allocations,
+    deductions: [...recordedDeductions(row.shares), ...planned],
   })
   const paid = paidByMonth(row.allocations, circle.durationMonths)
   const months = states.map((state, i) => ({
@@ -226,7 +240,10 @@ export function toMemberCircle(row: MembershipRow, now: Date): MemberCircle {
           s.payoutMonth === null
             ? null
             : calendarMonth(circle.startMonth, s.payoutMonth),
-        amount: s.payout?.amount ?? circle.baseAmount * circle.durationMonths,
+        amount:
+          s.payout?.amount ??
+          circle.baseAmount * circle.durationMonths - plannedFor(s.id),
+        deducted: s.payout?.deducted ?? plannedFor(s.id),
         sentAt: s.payout?.sentAt ?? null,
         proofPath: s.payout?.proofPath ?? null,
       }))

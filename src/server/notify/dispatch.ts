@@ -13,6 +13,8 @@ import {
   calendarMonth,
   normalizeSaudiPhone,
   paidByMonth,
+  plannedDeductions,
+  recordedDeductions,
 } from "@/server/domain"
 import type { BankAccount } from "@/lib/saudi-banks"
 import { bankAccountsFor } from "@/server/iban"
@@ -73,7 +75,7 @@ function linkFor(event: NotificationEvent, l: Loaded, role: string) {
 const membershipWith = {
   circle: true,
   user: true,
-  shares: true,
+  shares: { with: { payout: true } },
   allocations: true,
 } as const
 
@@ -98,6 +100,7 @@ async function managerAccount(): Promise<BankAccount | null> {
 async function load(event: NotificationEvent): Promise<Loaded | null> {
   const base = {
     memberPhone: null,
+    deducted: null,
     note: null,
     months: [] as string[],
     monthIndex: null,
@@ -186,6 +189,7 @@ async function load(event: NotificationEvent): Promise<Loaded | null> {
           memberName: u.name,
           memberPhone: toPhone(u.username),
           amount: s.payout?.amount ?? circle.baseAmount * circle.durationMonths,
+          deducted: s.payout?.deducted || null,
           monthsCount: null,
           month:
             s.payoutMonth !== null
@@ -198,6 +202,7 @@ async function load(event: NotificationEvent): Promise<Loaded | null> {
     case "reminder_window_open":
     case "reminder_window_closing":
     case "reminder_overdue":
+    case "reminder_turn":
     case "reminder_iban_missing": {
       const m = await db.query.membership.findFirst({
         where: (t, op) => op.eq(t.id, event.membershipId),
@@ -205,7 +210,22 @@ async function load(event: NotificationEvent): Promise<Loaded | null> {
       })
       if (!m) return null
       const monthlyDue = m.shares.length * m.circle.baseAmount
-      const paid = paidByMonth(m.allocations, m.circle.durationMonths)
+      const paid = paidByMonth(
+        [...m.allocations, ...recordedDeductions(m.shares)],
+        m.circle.durationMonths
+      )
+      const isTurn = event.type === "reminder_turn"
+      const deducted = isTurn
+        ? (plannedDeductions({
+            baseAmount: m.circle.baseAmount,
+            durationMonths: m.circle.durationMonths,
+            allocations: m.allocations,
+            shares: m.shares,
+          }).find((d) => d.month === event.month)?.amount ?? 0)
+        : 0
+      const unsent = m.shares.filter(
+        (s) => s.payoutMonth === event.month && !s.payout
+      ).length
       return {
         member: m.user,
         membershipId: m.id,
@@ -215,12 +235,15 @@ async function load(event: NotificationEvent): Promise<Loaded | null> {
           circleName: m.circle.name,
           memberName: m.user.name,
           memberPhone: toPhone(m.user.username),
-          amount: Math.max(0, monthlyDue - (paid[event.month - 1] ?? 0)),
+          amount: isTurn
+            ? unsent * m.circle.baseAmount * m.circle.durationMonths - deducted
+            : Math.max(0, monthlyDue - (paid[event.month - 1] ?? 0)),
+          deducted: deducted || null,
           monthsCount: null,
           month: calendarMonth(m.circle.startMonth, event.month),
           monthIndex: event.month,
           payTo:
-            event.type === "reminder_iban_missing"
+            isTurn || event.type === "reminder_iban_missing"
               ? null
               : await managerAccount(),
           note: null,

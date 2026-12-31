@@ -108,7 +108,10 @@ are optional: without their settings the app runs as before.
 
 A second container, `worker` (same image, `bun dist/worker.js`), runs the
 Telegram bot (long polling, so no webhook or open port) and the
-payment reminders: daily at 10:00 Riyadh time until the member pays. It shares the data volume with the app; SQLite runs in
+payment reminders: daily at 10:00 Riyadh time until the member pays. In their
+payout month a member doesn't have to pay: their contribution is deducted from
+the payout, and they get one message with the amount they will receive instead
+of the reminders (if they transfer anyway, they get the full payout). It shares the data volume with the app; SQLite runs in
 WAL mode with a busy timeout so both can write.
 
 ### WhatsApp (OpenWA)

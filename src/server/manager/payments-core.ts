@@ -10,7 +10,7 @@ import { desc, eq, ne } from "drizzle-orm"
 import { db } from "@/db"
 import type { PaymentStatus } from "@/db/schema"
 import { allocation, payment } from "@/db/schema"
-import { allocatePayment } from "@/server/domain"
+import { allocatePayment, recordedDeductions } from "@/server/domain"
 import { notify } from "@/server/notify"
 
 export interface ReviewPayment {
@@ -139,7 +139,7 @@ export async function approvePaymentAs(
         membership: {
           with: {
             circle: true,
-            shares: { columns: { id: true } },
+            shares: { with: { payout: true } },
             allocations: { columns: { month: true, amount: true } },
           },
         },
@@ -152,7 +152,7 @@ export async function approvePaymentAs(
       amount: row.amount,
       monthlyDue: m.shares.length * m.circle.baseAmount,
       durationMonths: m.circle.durationMonths,
-      existing: m.allocations,
+      existing: [...m.allocations, ...recordedDeductions(m.shares)],
     })
     await tx
       .insert(allocation)

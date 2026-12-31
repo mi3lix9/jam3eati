@@ -11,11 +11,15 @@
  * - window_open:    27th–2nd, month not fully covered
  * - window_closing: 3rd–5th, month not fully covered
  * - overdue:        6th–26th, for the month whose window just closed
+ * - turn:           instead of all of the above when the month is one of the
+ *                   member's payout months and its contribution is deducted
+ *                   from the payout: tells them what they will receive, and
+ *                   never asks for a transfer (sent once per month, not daily)
  * - iban_missing:   from the 27th, when the month being collected is one of
  *                   the member's payout months and they have no IBAN
  *                   (sent once per month, not daily)
- * "Covered" counts approved allocations plus pending payments (already paid,
- * awaiting review). Only the current collection month is ever considered, so
+ * "Covered" counts approved allocations, contributions kept back from sent
+ * payouts, and pending payments (already paid, awaiting review). Only the current collection month is ever considered, so
  * the first deploy does not replay old reminders.
  */
 import { eq } from "drizzle-orm"
@@ -29,6 +33,8 @@ import {
   paidByMonth,
   riyadhDay,
   withPendingPayments,
+  plannedDeductions,
+  recordedDeductions,
 } from "@/server/domain"
 
 import { bankAccountsFor } from "@/server/iban"
@@ -46,7 +52,7 @@ const SEND_UNTIL_HOUR = 14
 const CLOSING_DAYS_BEFORE = 2
 
 export type ReminderKind =
-  "window_open" | "window_closing" | "overdue" | "iban_missing"
+  "window_open" | "window_closing" | "overdue" | "turn" | "iban_missing"
 
 export interface DueReminder {
   kind: ReminderKind
@@ -56,6 +62,8 @@ export interface DueReminder {
 
 /**
  * Which reminder (if any) is due for one membership at `now`. Pure.
+ * `allocations` = approved payments and recorded deductions; `turnMonths` =
+ * months whose contribution will be deducted from an unsent payout;
  * `pendingAmounts` = amounts of submitted, not yet reviewed payments.
  */
 export function dueReminders(input: {
@@ -64,6 +72,7 @@ export function dueReminders(input: {
   durationMonths: number
   monthlyDue: number
   allocations: Array<{ month: number; amount: number }>
+  turnMonths: number[]
   pendingAmounts: number[]
 }): DueReminder[] {
   const { now, startMonth, durationMonths, monthlyDue } = input
@@ -74,6 +83,7 @@ export function dueReminders(input: {
 
   const projected = withPendingPayments(input)
   if (paidByMonth(projected, durationMonths)[month - 1] >= monthlyDue) return []
+  if (input.turnMonths.includes(month)) return [{ kind: "turn", month }]
 
   const day = new Date(now.getTime() + RIYADH_OFFSET_MS).getUTCDate()
   const closingFrom = COLLECTION_CLOSES_DAY - CLOSING_DAYS_BEFORE
@@ -87,13 +97,14 @@ export function dueReminders(input: {
 /**
  * The payment reminder the manager can send by hand at `now`: the same one the
  * daily run would send, or, once the last month has closed, an overdue
- * reminder for the earliest month still unpaid. null = nothing to remind. Pure.
+ * reminder for the earliest month still unpaid. null = nothing to remind, also
+ * on the member's turn, when their payment is deducted from the payout. Pure.
  */
 export function manualReminder(
   input: Parameters<typeof dueReminders>[0]
 ): DueReminder | null {
   const daily = dueReminders(input)
-  if (daily.length > 0) return daily[0]
+  if (daily.length > 0) return daily[0].kind === "turn" ? null : daily[0]
   const { monthlyDue, durationMonths } = input
   if (
     monthlyDue <= 0 ||
@@ -102,7 +113,9 @@ export function manualReminder(
     return null
   }
   const paid = paidByMonth(withPendingPayments(input), durationMonths)
-  const unpaid = paid.findIndex((amount) => amount < monthlyDue)
+  const unpaid = paid.findIndex(
+    (amount, i) => amount < monthlyDue && !input.turnMonths.includes(i + 1)
+  )
   return unpaid === -1 ? null : { kind: "overdue", month: unpaid + 1 }
 }
 
@@ -133,10 +146,11 @@ export function inSendingHours(now: Date): boolean {
 
 /**
  * reminder_log.day for a reminder: the Riyadh day for payment reminders (so
- * they repeat daily), "" for the once-a-month IBAN request. Pure.
+ * they repeat daily), "" for the once-a-month turn message and IBAN request.
+ * Pure.
  */
 export function reminderDay(kind: ReminderKind, now: Date): string {
-  if (kind === "iban_missing") return ""
+  if (kind === "turn" || kind === "iban_missing") return ""
   return riyadhDay(now)
 }
 
@@ -164,7 +178,7 @@ async function tick(now: Date): Promise<void> {
     with: {
       circle: true,
       user: true,
-      shares: true,
+      shares: { with: { payout: true } },
       allocations: true,
       payments: true,
     },
@@ -181,7 +195,13 @@ async function tick(now: Date): Promise<void> {
           startMonth: m.circle.startMonth,
           durationMonths: m.circle.durationMonths,
           monthlyDue: m.shares.length * m.circle.baseAmount,
-          allocations: m.allocations,
+          allocations: [...m.allocations, ...recordedDeductions(m.shares)],
+          turnMonths: plannedDeductions({
+            baseAmount: m.circle.baseAmount,
+            durationMonths: m.circle.durationMonths,
+            allocations: m.allocations,
+            shares: m.shares,
+          }).map((d) => d.month),
           pendingAmounts: m.payments
             .filter((p) => p.status === "pending")
             .map((p) => p.amount),

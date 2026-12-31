@@ -8,6 +8,7 @@ const data: MessageData = {
   memberName: "Ali",
   memberPhone: null,
   amount: 1000,
+  deducted: null,
   months: [],
   monthsCount: null,
   month: "2027-12",
@@ -69,5 +70,30 @@ describe("payment reminders carry the manager's bank and IBAN", () => {
     })
     expect(text).not.toContain("Bank:")
     expect(text).toContain("IBAN: SA00")
+  })
+})
+
+describe("the member's turn", () => {
+  const turn = { ...data, amount: 9000, deducted: 1000 }
+
+  test("states the difference and never asks for a transfer", () => {
+    expect(renderMessage("reminder_turn", "ar", turn)).toBe(
+      [
+        "دورك في الاستلام من «جمعية 2027»: 2027-12 🎉",
+        "يصلك 9,000 ر.س بعد خصم قسط هذا الشهر (1,000 ر.س).",
+      ].join("\n")
+    )
+    for (const locale of ["ar", "en"] as const) {
+      const text = renderMessage("reminder_turn", locale, turn)
+      expect(text).not.toContain("SA6936000000001234567890")
+      expect(text).not.toMatch(/transfer|حوّل|المستحق/i)
+    }
+  })
+
+  test("a sent payout mentions the deduction only when there was one", () => {
+    expect(renderMessage("payout_sent", "en", turn)).toContain(
+      "After deducting that month's payment: SAR 1,000"
+    )
+    expect(renderMessage("payout_sent", "en", data)).not.toContain("deduct")
   })
 })

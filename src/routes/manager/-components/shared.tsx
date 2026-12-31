@@ -81,6 +81,7 @@ export function SlotFillBar({
 
 const MONTH_STATE_CLASS: Record<MonthState, string> = {
   paid: "bg-success/15 text-emerald-800 dark:text-success",
+  deducted: "bg-primary/10 text-primary",
   due: "bg-unpaid/15 text-orange-800 dark:text-unpaid",
   overdue: "bg-destructive/15 text-destructive",
   upcoming: "bg-muted text-muted-foreground",
@@ -99,7 +100,7 @@ export function MonthStateBadge({
       variant="secondary"
       className={cn(MONTH_STATE_CLASS[state], className)}
     >
-      {t(`month.${state}`)}
+      {t(state === "deducted" ? "manager.turn.noPay" : `month.${state}`)}
     </Badge>
   )
 }

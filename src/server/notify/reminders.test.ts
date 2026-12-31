@@ -16,6 +16,7 @@ const base = {
   durationMonths: 6,
   monthlyDue: 500,
   allocations: [] as Array<{ month: number; amount: number }>,
+  turnMonths: [] as number[],
   pendingAmounts: [] as number[],
 }
 const run = (iso: string, over: Partial<typeof base> = {}) =>
@@ -77,6 +78,22 @@ describe("dueReminders", () => {
     ])
   })
 
+  test("on their turn: only the turn message, never a payment reminder", () => {
+    for (const d of ["2026-02-27", "2026-03-04", "2026-03-06"]) {
+      expect(run(d, { turnMonths: [1] })).toEqual([{ kind: "turn", month: 1 }])
+    }
+    // Another month's turn changes nothing for month 1.
+    expect(run("2026-03-04", { turnMonths: [2] })).toEqual([
+      { kind: "window_closing", month: 1 },
+    ])
+  })
+
+  test("on their turn with the payment sent: nothing", () => {
+    expect(
+      run("2026-03-04", { turnMonths: [1], pendingAmounts: [500] })
+    ).toEqual([])
+  })
+
   test("outside the circle's months or without shares: nothing", () => {
     expect(run("2026-09-28")).toEqual([]) // month 7 > duration 6
     expect(run("2026-03-04", { monthlyDue: 0 })).toEqual([])
@@ -91,6 +108,12 @@ describe("manualReminder", () => {
     expect(manual("2026-03-04")).toEqual({ kind: "window_closing", month: 1 })
     expect(manual("2026-02-20")).toBeNull()
     expect(manual("2026-03-04", { pendingAmounts: [500] })).toBeNull()
+  })
+
+  test("never on the member's turn, nor for a turn still to be paid out", () => {
+    expect(manual("2026-03-04", { turnMonths: [1] })).toBeNull()
+    const allocations = [1, 2, 3, 4, 5].map((month) => ({ month, amount: 500 }))
+    expect(manual("2026-10-10", { allocations, turnMonths: [6] })).toBeNull()
   })
 
   test("after the last month: overdue for the earliest unpaid one", () => {
@@ -152,6 +175,7 @@ describe("daily schedule", () => {
     expect(reminderDay("window_open", later)).toBe("2026-03-01")
     expect(reminderDay("window_open", next)).toBe("2026-03-02")
     expect(reminderDay("iban_missing", first)).toBe("")
+    expect(reminderDay("turn", next)).toBe("")
     expect(reminderDay("iban_missing", next)).toBe("")
   })
 

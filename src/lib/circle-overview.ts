@@ -9,10 +9,13 @@ import type {
  * - late: owes a month whose window closed
  * - due: owes the month being collected
  * - review: a submitted payment covers everything owed; the manager must review
+ * - turn: receives in the focus month, with that month's payment deducted
+ *   from the payout; owes nothing
  * - paid: the focus month is paid and nothing older is owed
  * - upcoming: the first window has not opened yet
  */
-export type MemberStanding = "late" | "due" | "review" | "paid" | "upcoming"
+export type MemberStanding =
+  "late" | "due" | "review" | "turn" | "paid" | "upcoming"
 
 export interface OverviewMember {
   member: CircleMember
@@ -21,6 +24,8 @@ export interface OverviewMember {
   owed: number
   /** Earliest late month (1-based), null unless standing is "late". */
   lateSince: number | null
+  /** What they get in the focus month, sent or not. */
+  receives: number
   /** Payout months of this member's shares, in order, without repeats. */
   payoutMonths: number[]
 }
@@ -57,7 +62,7 @@ export interface StandingTotal {
   members: number
   /**
    * late, due: what they owe. review: what their submitted payments cover of
-   * it. paid: received for the month. upcoming: 0.
+   * it. paid: received for the month. turn, upcoming: 0.
    */
   amount: number
 }
@@ -66,8 +71,9 @@ const ORDER: Record<MemberStanding, number> = {
   late: 0,
   due: 1,
   review: 2,
-  upcoming: 3,
-  paid: 4,
+  turn: 3,
+  upcoming: 4,
+  paid: 5,
 }
 
 export function circleOverview(
@@ -98,14 +104,22 @@ export function circleOverview(
           ? "due"
           : unpaid.length > 0
             ? "review"
-            : member.states[month - 1] === "paid"
-              ? "paid"
-              : "upcoming"
+            : member.states[month - 1] === "deducted"
+              ? "turn"
+              : member.states[month - 1] === "paid"
+                ? "paid"
+                : "upcoming"
     return {
       member,
       standing,
       owed: open.reduce((sum, u) => sum + u.missing, 0),
       lateSince,
+      receives: shares
+        .filter(
+          (s) =>
+            s.membershipId === member.membershipId && s.payoutMonth === month
+        )
+        .reduce((sum, s) => sum + (s.payout?.amount ?? s.netAmount), 0),
       payoutMonths: [
         ...new Set(
           shares
@@ -128,16 +142,16 @@ export function circleOverview(
   const sent = shares.reduce((sum, s) => sum + (s.payout?.amount ?? 0), 0)
   const balance = received - sent
 
-  const perShare = circle.baseAmount * circle.durationMonths
   let left = Math.max(0, balance)
   const payouts = shares
     .filter((s) => s.payoutMonth === month)
     .sort((a, b) => Number(!a.payout) - Number(!b.payout))
     .map((share): OverviewPayout => {
       if (share.payout) return { share, amount: share.payout.amount, funded: 1 }
-      const covered = Math.min(perShare, left)
+      const amount = share.netAmount
+      const covered = Math.min(amount, left)
       left -= covered
-      return { share, amount: perShare, funded: covered / perShare }
+      return { share, amount, funded: amount > 0 ? covered / amount : 1 }
     })
 
   return {
@@ -154,24 +168,24 @@ export function circleOverview(
 
 /** One entry per standing present, in the order the key lists them. */
 export function standingTotals(overview: CircleOverview): StandingTotal[] {
-  return (["paid", "due", "late", "review", "upcoming"] as const).flatMap(
-    (standing) => {
-      const group = overview.members.filter((m) => m.standing === standing)
-      if (group.length === 0) return []
-      const amount = group.reduce((sum, { member, owed }) => {
-        if (standing === "paid") return sum + member.paid[overview.month - 1]
-        if (standing === "upcoming") return sum
-        if (standing !== "review") return sum + owed
-        const unapproved = member.states.reduce(
-          (n, state, i) =>
-            state === "due" || state === "overdue"
-              ? n + Math.max(0, member.monthlyDue - member.paid[i])
-              : n,
-          0
-        )
-        return sum + unapproved
-      }, 0)
-      return [{ standing, members: group.length, amount }]
-    }
-  )
+  return (
+    ["paid", "turn", "due", "late", "review", "upcoming"] as const
+  ).flatMap((standing) => {
+    const group = overview.members.filter((m) => m.standing === standing)
+    if (group.length === 0) return []
+    const amount = group.reduce((sum, { member, owed }) => {
+      if (standing === "paid") return sum + member.paid[overview.month - 1]
+      if (standing === "upcoming" || standing === "turn") return sum
+      if (standing !== "review") return sum + owed
+      const unapproved = member.states.reduce(
+        (n, state, i) =>
+          state === "due" || state === "overdue"
+            ? n + Math.max(0, member.monthlyDue - member.paid[i])
+            : n,
+        0
+      )
+      return sum + unapproved
+    }, 0)
+    return [{ standing, members: group.length, amount }]
+  })
 }

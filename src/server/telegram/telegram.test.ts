@@ -42,6 +42,7 @@ function circle(over: Partial<MemberCircle> = {}): MemberCircle {
         month: 4,
         calendarMonth: "2026-04",
         amount: 5000,
+        deducted: 0,
         sentAt: null,
         proofPath: null,
       },
@@ -65,6 +66,7 @@ describe("widgets", () => {
       month: i + 1,
       calendarMonth: null,
       amount: 1,
+      deducted: 0,
       sentAt: i % 2 ? new Date() : null,
       proofPath: null,
     }))

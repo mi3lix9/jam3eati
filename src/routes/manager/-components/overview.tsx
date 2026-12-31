@@ -43,6 +43,7 @@ const RING_CLASS: Record<MemberStanding, string> = {
   late: "fill-destructive",
   due: "fill-unpaid",
   review: "fill-primary",
+  turn: "fill-amber-400",
   paid: "fill-success",
   upcoming: "fill-muted-foreground/40",
 }
@@ -52,6 +53,7 @@ const SWATCH_CLASS: Record<MemberStanding, string> = {
   late: "bg-destructive",
   due: "bg-unpaid",
   review: "bg-primary",
+  turn: "bg-amber-400",
   paid: "bg-success",
   upcoming: "bg-muted-foreground/40",
 }
@@ -60,6 +62,7 @@ const TEXT_CLASS: Record<MemberStanding, string> = {
   late: "text-destructive",
   due: "text-orange-800 dark:text-unpaid",
   review: "text-primary",
+  turn: "text-amber-700 dark:text-amber-400",
   paid: "text-emerald-800 dark:text-success",
   upcoming: "text-muted-foreground",
 }
@@ -79,7 +82,7 @@ export function CircleOverviewPanel({ detail }: { detail: CircleDetail }) {
   const inGroup = (...standings: MemberStanding[]) =>
     overview.members.filter((m) => standings.includes(m.standing))
   const owing = inGroup("late", "due")
-  const folded = (["review", "paid", "upcoming"] as const)
+  const folded = (["turn", "review", "paid", "upcoming"] as const)
     .map((standing) => ({ standing, members: inGroup(standing) }))
     .filter((group) => group.members.length > 0)
   const selected =
@@ -322,7 +325,11 @@ function MemberRing({
               {selected.member.name}
             </bdi>
             <span className="text-3xl font-bold tabular-nums">
-              {formatNumber(selected.owed || selected.member.monthlyDue)}
+              {formatNumber(
+                selected.standing === "turn"
+                  ? selected.receives
+                  : selected.owed || selected.member.monthlyDue
+              )}
             </span>
             <span className={TEXT_CLASS[selected.standing]}>
               {t(`manager.overview.standing.${selected.standing}`)}
@@ -405,7 +412,11 @@ function MemberList({
                     owes ? TEXT_CLASS[standing] : "text-muted-foreground"
                   )}
                 >
-                  {formatMoney(owes ? m.owed : member.monthlyDue)}
+                  {standing === "turn"
+                    ? t("manager.turn.receives", {
+                        amount: formatMoney(m.receives),
+                      })
+                    : formatMoney(owes ? m.owed : member.monthlyDue)}
                   {m.lateSince !== null &&
                     ` · ${t("manager.overview.lateSince", {
                       month: formatMonthName(
@@ -432,12 +443,14 @@ function MemberList({
 
 const CELL_CLASS: Record<MonthState, string> = {
   paid: "bg-success/15 text-emerald-800 dark:text-success",
+  deducted: "bg-amber-400/20 text-amber-800 dark:text-amber-400",
   due: "bg-unpaid/15 text-orange-800 dark:text-unpaid",
   overdue: "bg-destructive/15 text-destructive",
   upcoming: "bg-muted text-muted-foreground",
 }
 const CELL_MARK: Record<MonthState, string> = {
   paid: "✓",
+  deducted: "−",
   due: "!",
   overdue: "✕",
   upcoming: "·",

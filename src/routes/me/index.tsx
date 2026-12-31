@@ -47,7 +47,7 @@ function isSettled(c: MemberCircle): boolean {
   return (
     isRunning(c) &&
     c.circleStatus === "completed" &&
-    c.months.every((m) => m.state === "paid") &&
+    c.months.every((m) => m.state === "paid" || m.state === "deducted") &&
     c.payouts.every((p) => p.sentAt !== null)
   )
 }

@@ -10,8 +10,10 @@
  *   first served). Rejecting a membership deletes its shares and frees them.
  * - A circle can only be activated when every slot is held by an approved
  *   membership (see assertScheduleComplete).
- * - The receiver still pays their own contribution in their payout month;
- *   nothing is deducted from a payout.
+ * - In their payout month the receiver does not have to transfer their own
+ *   contribution: whatever is unpaid is deducted from the payout and they get
+ *   the difference. If they did transfer it, they get the full payout. Only
+ *   that month is deducted, never overdue ones (see plannedDeductions).
  * - A payment covers whole months. It fills the earliest unpaid month first
  *   (overdue months included), then future months. No penalties.
  * - Each month is collected from the 27th of the month before through the 5th
@@ -19,7 +21,8 @@
  *   month is "due" while its window is open and "overdue" after it closes.
  */
 
-export type MonthState = "paid" | "due" | "overdue" | "upcoming"
+/** "deducted" = the member's turn: kept back from the payout, nothing to pay. */
+export type MonthState = "paid" | "deducted" | "due" | "overdue" | "upcoming"
 
 /**
  * `message` is the machine code so it survives server-function serialization;
@@ -480,18 +483,106 @@ export function daysUntil(isoDay: string, now: Date): number {
   )
 }
 
-/** State of each month for one membership (index 0 = month 1). */
+/** The parts of a share that decide deductions. */
+export interface TurnShare {
+  id: string
+  payoutMonth: number | null
+  createdAt: Date
+  payout: { deducted: number } | null
+}
+
+/** Amounts already kept back from sent payouts; they settle their month. */
+export function recordedDeductions(
+  shares: TurnShare[]
+): Array<{ month: number; amount: number }> {
+  return shares.flatMap((s) =>
+    s.payoutMonth !== null && s.payout && s.payout.deducted > 0
+      ? [{ month: s.payoutMonth, amount: s.payout.deducted }]
+      : []
+  )
+}
+
+/**
+ * What will be kept back from one membership's unsent payouts: the unpaid part
+ * of the contribution for each payout month, taken once from the first unsent
+ * share of that month. `allocations` = approved payments only.
+ *
+ * A payout too small to cover it (more shares than months) is not deducted
+ * from at all, so a month is always settled whole; the member pays as usual.
+ */
+export function plannedDeductions(input: {
+  baseAmount: number
+  durationMonths: number
+  allocations: Array<{ month: number; amount: number }>
+  shares: TurnShare[]
+}): Array<{ shareId: string; month: number; amount: number }> {
+  const { baseAmount, durationMonths, shares } = input
+  const monthlyDue = shares.length * baseAmount
+  const settled = paidByMonth(
+    [...input.allocations, ...recordedDeductions(shares)],
+    durationMonths
+  )
+  const planned = new Map<
+    number,
+    { shareId: string; month: number; amount: number }
+  >()
+  const ordered = [...shares].sort(
+    (a, b) =>
+      a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1)
+  )
+  for (const s of ordered) {
+    const month = s.payoutMonth
+    if (month === null || month < 1 || month > durationMonths) continue
+    if (s.payout || planned.has(month)) continue
+    const amount = monthlyDue - settled[month - 1]
+    if (amount <= 0 || amount > baseAmount * durationMonths) continue
+    planned.set(month, { shareId: s.id, month, amount })
+  }
+  return [...planned.values()]
+}
+
+/**
+ * What the manager has to do now in an active circle:
+ * - collecting: someone still owes this month's contribution
+ * - paying:     everyone settled it (receivers don't owe it, theirs is
+ *               deducted), so what is left is sending the payouts
+ * - complete:   those are sent too, until the next month's collection opens
+ */
+export type CircleStage = "collecting" | "paying" | "complete"
+
+/**
+ * `states` = the current month's state of each approved member; `sent` =
+ * whether each payout of the current month was sent. Empty when the circle is
+ * outside its months.
+ */
+export function circleStage(
+  states: MonthState[],
+  sent: boolean[]
+): CircleStage {
+  if (sent.length === 0) return "collecting"
+  if (states.some((s) => s !== "paid" && s !== "deducted")) return "collecting"
+  return sent.every(Boolean) ? "complete" : "paying"
+}
+
+/**
+ * State of each month for one membership (index 0 = month 1). `deductions` =
+ * recorded and planned ones.
+ */
 export function monthStates(input: {
   monthlyDue: number
   durationMonths: number
   collection: Collection
   allocations: Array<{ month: number; amount: number }>
+  deductions?: Array<{ month: number; amount: number }>
 }): MonthState[] {
   const { collection } = input
   const paid = paidByMonth(input.allocations, input.durationMonths)
+  const deducted = paidByMonth(input.deductions ?? [], input.durationMonths)
   return paid.map((p, i) => {
     const month = i + 1
     if (p >= input.monthlyDue) return "paid"
+    if (month <= collection.month && p + deducted[i] >= input.monthlyDue)
+      return "deducted"
     if (month < collection.month) return "overdue"
     if (month === collection.month) return collection.open ? "due" : "overdue"
     return "upcoming"

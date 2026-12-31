@@ -40,6 +40,7 @@ export interface MemberWheel {
   received: number
   toReceive: number
   paid: number
+  /** All installments, without those deducted from payouts. */
   toPay: number
   /** Unpaid installments due now, without those waiting for review. */
   owed: WheelMonth[]
@@ -57,8 +58,13 @@ export function memberWheel(circle: MemberCircle): MemberWheel {
     collectionWindow(calendarMonth(startMonth, month)).closes
 
   // Pending payments are applied to the earliest unpaid months, so the first
-  // (unpaid − still payable) unpaid months are the ones under review.
-  const unpaid = circle.months.filter((m) => m.state !== "paid")
+  // (unpaid − still payable) unpaid months are the ones under review. A month
+  // already deducted from a sent payout is settled, not unpaid.
+  const settled = (month: number) =>
+    payouts.some((p) => p.month === month && p.sentAt && p.deducted > 0)
+  const unpaid = circle.months.filter(
+    (m) => m.state !== "paid" && !settled(m.month)
+  )
   const inReview = new Set(
     circle.pendingCount > 0
       ? unpaid
@@ -104,7 +110,8 @@ export function memberWheel(circle: MemberCircle): MemberWheel {
     received: sum(payouts.filter((p) => p.sentAt)),
     toReceive: sum(payouts),
     paid: circle.months.reduce((n, m) => n + m.paid, 0),
-    toPay: monthlyDue * durationMonths,
+    toPay:
+      monthlyDue * durationMonths - payouts.reduce((n, p) => n + p.deducted, 0),
     owed: months.filter(
       (m) => m.installment === "due" || m.installment === "overdue"
     ),
@@ -129,12 +136,12 @@ export function wheelKey(
   const colors: Array<[WheelColor, (m: WheelMonth) => boolean]> = [
     ["toReceive", (m) => m.turn !== null && !m.turn.received],
     ["received", (m) => m.turn?.received === true],
-    ...(["paid", "due", "overdue", "review", "upcoming"] as const).map(
-      (state): [WheelColor, (m: WheelMonth) => boolean] => [
-        state,
-        (m) => m.installment === state,
-      ]
-    ),
+    ...(
+      ["paid", "deducted", "due", "overdue", "review", "upcoming"] as const
+    ).map((state): [WheelColor, (m: WheelMonth) => boolean] => [
+      state,
+      (m) => m.installment === state,
+    ]),
   ]
   return colors
     .map(([color, matches]) => ({
