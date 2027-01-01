@@ -87,7 +87,7 @@ export function ActiveCircle({
   const { circle, currentMonth } = detail
   const focus = focusMonth(detail)
   const [month, setMonth] = useState(focus)
-  const [selected, setSelected] = useState<MemberStanding | null>(null)
+  const [picked, setPicked] = useState<MemberStanding | null>(null)
   const [folds, setFolds] = useState(() => new Set(OPEN_FIRST))
   const [open, setOpen] = useState<Open | null>(() =>
     initial.receipt
@@ -117,7 +117,7 @@ export function ActiveCircle({
       .at(-1)
 
   function select(id: MemberStanding | null) {
-    setSelected(id)
+    setPicked(id)
     setFolds(new Set(id ? [id] : OPEN_FIRST))
   }
   function goTo(m: number) {
@@ -130,8 +130,13 @@ export function ActiveCircle({
     setFolds(next)
   }
 
-  const selectedMembers = selected ? inGroup(selected) : []
   const unsent = view.receivers.filter((r) => r.sentAt === null)
+  // Gold means money to hand over, so it leaves the ring once all is sent.
+  const ringGroups = RING_ORDER.filter(
+    (id) => id !== "turn" || unsent.length > 0
+  )
+  const selected = picked && ringGroups.includes(picked) ? picked : null
+  const selectedMembers = selected ? inGroup(selected) : []
   // Sending comes first once nobody is left to pay.
   const sending =
     view.phase !== "future" &&
@@ -242,7 +247,7 @@ export function ActiveCircle({
             }
           />
           <StatusRing
-            groups={RING_ORDER.map((id) => ({
+            groups={ringGroups.map((id) => ({
               id,
               weight: inGroup(id).reduce((n, m) => n + m.member.shareCount, 0),
               className: STANDING_STROKE[id],
